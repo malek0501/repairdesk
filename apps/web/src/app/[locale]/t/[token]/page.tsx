@@ -2,7 +2,9 @@ import { Ban, CheckCircle2, Search, Wrench } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { LocaleSwitcher } from '@/components/locale-switcher';
+import { QuoteDecision } from '@/components/quote-decision';
 import { StatusBadge } from '@/components/status-badge';
+import { formatMoney } from '@/lib/countries';
 import { publicGet, type PublicTicket } from '@/lib/api';
 import { fill, getDict, isLocale } from '@/lib/i18n';
 
@@ -51,6 +53,12 @@ export default async function TrackingPage({ params }: { params: Promise<{ local
   return shell(
     <>
       <p className="eyebrow mb-2 text-center">{ticket.shop_name}</p>
+      {ticket.quote?.status === 'pending' && <QuoteDecision token={token} quote={ticket.quote} locale={locale} t={t} />}
+      {ticket.quote && ['accepted', 'declined'].includes(ticket.quote.status) && ticket.quote.decidedAt && Date.now() - new Date(ticket.quote.decidedAt).getTime() < 7 * 86_400_000 && (
+        <p role="status" className="glass mb-5 p-4 text-center text-sm font-semibold">
+          {fill(ticket.quote.status === 'accepted' ? t.quote.pub.doneAccepted : t.quote.pub.doneDeclined, { price: formatMoney(ticket.quote.amount, ticket.quote.currency, locale) })}
+        </p>
+      )}
       <div className="glass overflow-hidden">
         <div className="p-6 text-center sm:p-8" style={{ background: `color-mix(in srgb, var(--st-${ticket.status}-bg) 70%, transparent)` }}>
           <span className="mx-auto mb-4 grid size-16 place-items-center rounded-3xl" style={{ background: 'var(--surface)', color: `var(--st-${ticket.status}-fg)`, boxShadow: 'var(--sh-md)' }}>

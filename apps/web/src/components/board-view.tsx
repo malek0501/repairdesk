@@ -69,6 +69,13 @@ function TimeAgo({ iso, locale }: { iso: string; locale: Locale }) {
   return <time dateTime={iso} className="text-xs text-muted">{text}</time>;
 }
 
+const QUOTE_TONE: Record<string, React.CSSProperties> = {
+  pending: { background: 'var(--st-awaiting_approval-bg)', color: 'var(--st-awaiting_approval-fg)' },
+  accepted: { background: 'var(--st-ready-bg)', color: 'var(--st-ready-fg)' },
+  declined: { background: 'var(--st-cancelled-bg)', color: 'var(--st-cancelled-fg)' },
+  expired: { background: 'var(--surface-2)', color: 'var(--muted)' },
+};
+
 function Card({ ticket, locale, t, currency, onAdvance }: { ticket: TicketCard; locale: Locale; t: Dict; currency: string; onAdvance: (t: TicketCard) => void }) {
   const next = NEXT[ticket.status];
   const ready = ticket.status === 'ready';
@@ -100,6 +107,9 @@ function Card({ ticket, locale, t, currency, onAdvance }: { ticket: TicketCard; 
         )}
       </div>
 
+      {ticket.quote_status && ticket.quote_status !== 'withdrawn' && (
+        <p className="mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold" style={QUOTE_TONE[ticket.quote_status]}>{t.quote.badge[ticket.quote_status]}</p>
+      )}
       <p className="mt-2 line-clamp-2 text-sm text-muted">{ticket.problem}</p>
       <div className="mt-3"><Progress status={ticket.status} /></div>
 

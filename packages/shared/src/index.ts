@@ -57,8 +57,8 @@ export const TICKET_TRANSITIONS: Record<TicketStatus, readonly TicketStatus[]> =
   received: ['diagnosed', 'cancelled'],
   diagnosed: ['awaiting_approval', 'repairing', 'cancelled'],
   awaiting_approval: ['repairing', 'awaiting_parts', 'cancelled'],
-  awaiting_parts: ['repairing', 'cancelled'],
-  repairing: ['awaiting_parts', 'ready', 'cancelled'],
+  awaiting_parts: ['repairing', 'awaiting_approval', 'cancelled'],
+  repairing: ['awaiting_parts', 'awaiting_approval', 'ready', 'cancelled'],
   ready: ['picked_up', 'repairing'],
   picked_up: [],
   cancelled: [],
@@ -290,3 +290,21 @@ export const adminPaymentSchema = z.object({
   paidAt: z.string().datetime().optional(),
 });
 export const adminInviteSchema = z.object({ note: z.string().trim().max(120).default(''), days: z.number().int().min(1).max(365).default(14) });
+
+// ---------- Quote approval ----------
+
+export const QUOTE_VALID_DAYS = 7;
+export const QUOTE_STATUSES = ['pending', 'accepted', 'declined', 'withdrawn', 'expired'] as const;
+export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
+
+/** Staff proposes a new price (e.g. 70 -> 100 TND) with the reason the customer will read. */
+export const proposeQuoteSchema = z.object({ amount: money, reason: z.string().trim().max(300).default('') });
+export type ProposeQuoteInput = z.infer<typeof proposeQuoteSchema>;
+
+/** Staff records what the customer said by phone / in the shop. */
+export const staffQuoteDecisionSchema = z.object({ accept: z.boolean(), note: z.string().trim().max(200).optional() });
+export type StaffQuoteDecisionInput = z.infer<typeof staffQuoteDecisionSchema>;
+
+/** The customer's answer from the tracking page, confirmed with the last 4 digits of their phone number. */
+export const publicQuoteDecisionSchema = z.object({ code: z.string().trim().regex(/^[0-9]{4}$/, 'Enter the last 4 digits'), accept: z.boolean() });
+export type PublicQuoteDecisionInput = z.infer<typeof publicQuoteDecisionSchema>;

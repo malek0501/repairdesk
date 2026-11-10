@@ -26,7 +26,7 @@ export class NotificationsService {
    * commits (or rolls back) together with the ticket change that triggered it.
    * Returns the notification id, or null when the shop has notifications disabled.
    */
-  async enqueue(c: PoolClient, shopId: string, ticketId: string, event: NotificationEvent): Promise<string | null> {
+  async enqueue(c: PoolClient, shopId: string, ticketId: string, event: NotificationEvent, opts: { estimate?: number } = {}): Promise<string | null> {
     const { rows } = await c.query(
       `SELECT s.name AS shop_name, s.currency, s.locale, s.settings,
               t.number, t.estimate_amount, t.public_token, t.customer_id,
@@ -54,7 +54,7 @@ export class NotificationsService {
       ticket_number: String(r.number),
       device: `${r.brand} ${r.model}`,
       shop_name: r.shop_name,
-      estimate: r.estimate_amount === null ? '' : formatMoney(Number(r.estimate_amount), r.currency.trim(), locale),
+      estimate: (opts.estimate ?? r.estimate_amount) === null || (opts.estimate ?? r.estimate_amount) === undefined ? '' : formatMoney(Number(opts.estimate ?? r.estimate_amount), r.currency.trim(), locale),
       tracking_url: `${this.config.env.PUBLIC_WEB_URL}/t/${r.public_token}`,
     });
 

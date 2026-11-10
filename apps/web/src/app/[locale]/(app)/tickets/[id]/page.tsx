@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, Clock, MessageCircle, Phone, Printer, Tag, User, XCircle } from 'lucide-react';
+import { BadgeDollarSign, Check, ChevronLeft, Clock, MessageCircle, Phone, Printer, Tag, User, XCircle } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -6,6 +6,7 @@ import { CopyLink } from '@/components/copy-link';
 import { PasscodeReveal } from '@/components/passcode-reveal';
 import { PhotoGallery } from '@/components/photo-gallery';
 import { PriceCard } from '@/components/price-form';
+import { QuotePanel } from '@/components/quote-panel';
 import { StatusBadge } from '@/components/status-badge';
 import { TicketActions } from '@/components/ticket-actions';
 import { api, ApiError, type Me, type NotificationItem, type PhotoItem, type TicketDetail } from '@/lib/api';
@@ -95,6 +96,12 @@ export default async function TicketPage({ params }: { params: Promise<{ locale:
               </div>
             )}
           </Card>
+
+          {(open || ticket.quotes.length > 0) && (
+            <Card title={t.quote.title} Icon={BadgeDollarSign} className="order-2">
+              <QuotePanel ticketId={ticket.id} status={ticket.status} quotes={ticket.quotes} currency={me.shop.currency} timeZone={me.shop.timezone} locale={locale} t={t} canWrite={canWrite && open} />
+            </Card>
+          )}
 
           <Card title={t.detail.history} Icon={Clock} className="order-7">
             <ol className="relative space-y-5 ps-6 before:absolute before:inset-y-1 before:start-[0.4rem] before:w-px before:bg-[var(--border-strong)]">

@@ -106,6 +106,7 @@ export interface TicketCard {
   model: string;
   updated_at: string;
   promised_at: string | null;
+  quote_status: 'pending' | 'accepted' | 'declined' | 'withdrawn' | 'expired' | null;
 }
 
 export interface Board {
@@ -132,6 +133,22 @@ export interface TicketDetail extends TicketCard {
   assigned_to: string | null;
   created_at: string;
   events: TicketEvent[];
+  quotes: Quote[];
+}
+
+export interface Quote {
+  id: string;
+  amount: number;
+  previous_amount: number | null;
+  reason: string;
+  status: 'pending' | 'accepted' | 'declined' | 'withdrawn' | 'expired';
+  expires_at: string;
+  created_at: string;
+  decided_at: string | null;
+  decided_via: 'link' | 'staff' | null;
+  decision_note: string | null;
+  created_by_name: string | null;
+  decided_by_name: string | null;
 }
 
 export interface PhotoItem {
@@ -171,6 +188,19 @@ export interface PublicTicket {
   shop_name: string;
   promised_at: string | null;
   updated_at: string;
+  quote: PublicQuote | null;
+}
+
+export interface PublicQuote {
+  amount: number;
+  previousAmount: number | null;
+  reason: string;
+  status: 'pending' | 'accepted' | 'declined' | 'withdrawn' | 'expired';
+  expiresAt: string;
+  decidedAt: string | null;
+  locked: boolean;
+  currency: string;
+  timezone: string;
 }
 
 /** Authenticated raw fetch (PDF downloads). Redirects to /logout on 401. */

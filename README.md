@@ -100,6 +100,12 @@ docker compose run --rm migrate node dist/cli/admins.js reset|disable --email yo
 Sign in at `https://your-site/admin`. The console shows shop-level data only (name, owner contact, plan, dates, counts): never customers, repairs, devices or messages, and it cannot sign in as a shop.
 Consider also restricting `/admin` by IP in Caddy.
 
+### Price approval (quote changes)
+When the price changes (e.g. 70 -> 100 TND) staff open the repair, enter the new price and a reason, and the customer gets a message with their tracking link. On that page they see the old and new price and the reason, type the **last 4 digits of the phone number the shop has on file** (so a forwarded link alone cannot accept), and accept or decline.
+Accepting sets the new price and puts the repair back in progress; declining leaves it waiting (the board shows "Devis refusé") so the shop can call, propose another price or cancel.
+5 wrong code attempts lock the link; the shop then records the customer's answer by phone ("Il a accepté / refusé", with a note). Proposals are valid 7 days. Every proposal and answer is kept (who, when, how) in the repair history and the audit log.
+The price on the repair only changes when the customer (or staff on their behalf) accepts. Automatic reminders for unanswered proposals are not built yet.
+
 ### Monitoring
 Point an external uptime monitor (UptimeRobot, Better Stack, ...) at `https://your-site/api/health`: 200 only if the web app, the API and the database all answer, 503 otherwise.
 Together with the backup heartbeat that covers "is it up" and "are backups still arriving". Docker logs are capped (10 MB x 5 per container) so they cannot fill the disk.

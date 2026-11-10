@@ -78,3 +78,49 @@ export async function setCustomerOptOut(locale: string, customerId: string, optO
   revalidatePath(`/${locale}/customers/${customerId}`);
   return { ok: true };
 }
+
+export interface QuoteState {
+  ok?: boolean;
+  error?: string;
+  values?: { amount: string; reason: string };
+}
+
+/** Staff asks the customer to approve a new price; the customer is messaged a link. */
+export async function proposeQuoteAction(locale: string, ticketId: string, _prev: QuoteState, form: FormData): Promise<QuoteState> {
+  if (!isLocale(locale)) return {};
+  const t = getDict(locale).quote;
+  const amountRaw = String(form.get('amount') ?? '').trim();
+  const reason = String(form.get('reason') ?? '').trim();
+  const values = { amount: amountRaw, reason };
+  try {
+    const me = await api<Me>('/auth/me');
+    const amount = toMinorUnits(amountRaw, me.shop.currency);
+    if (amount === null || Number.isNaN(amount)) return { error: t.error, values };
+    await api(`/tickets/${encodeURIComponent(ticketId)}/quote`, { method: 'POST', body: { amount, reason } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: t.error, values };
+  }
+  revalidatePath(`/${locale}/tickets/${ticketId}`);
+  revalidatePath(`/${locale}/board`);
+  return { ok: true };
+}
+
+/** Staff records the customer's answer given by phone or in the shop. */
+export async function decideQuoteByStaffAction(locale: string, ticketId: string, _prev: QuoteState, form: FormData): Promise<QuoteState> {
+  if (!isLocale(locale)) return {};
+  const t = getDict(locale).quote;
+  const note = String(form.get('note') ?? '').trim();
+  try {
+    await api(`/tickets/${encodeURIComponent(ticketId)}/quote/decision`, {
+      method: 'POST',
+      body: { accept: form.get('accept') === 'true', ...(note ? { note } : {}) },
+    });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: t.error };
+  }
+  revalidatePath(`/${locale}/tickets/${ticketId}`);
+  revalidatePath(`/${locale}/board`);
+  return { ok: true };
+}

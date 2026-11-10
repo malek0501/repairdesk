@@ -5,11 +5,17 @@ import {
   changeStatusSchema,
   createPhotoSchema,
   createTicketSchema,
+  proposeQuoteSchema,
+  publicQuoteDecisionSchema,
+  staffQuoteDecisionSchema,
   ticketListQuerySchema,
   updateTicketSchema,
   type ChangeStatusInput,
   type CreatePhotoInput,
   type CreateTicketInput,
+  type ProposeQuoteInput,
+  type PublicQuoteDecisionInput,
+  type StaffQuoteDecisionInput,
   type TicketListQuery,
   type UpdateTicketInput,
 } from '@repairdesk/shared';
@@ -19,6 +25,7 @@ import { ParseUuidPipe } from '../common/uuid-param.pipe';
 import { ZodValidationPipe } from '../common/zod.pipe';
 import { DatabaseService } from '../database/database.service';
 import { PhotosService } from './photos.service';
+import { QuotesService } from './quotes.service';
 import { ReceiptService } from './receipt.service';
 import { TicketsService } from './tickets.service';
 
@@ -28,6 +35,7 @@ export class TicketsController {
     private readonly tickets: TicketsService,
     private readonly photos: PhotosService,
     private readonly receipts: ReceiptService,
+    private readonly quotes: QuotesService,
   ) {}
 
   @RequirePermissions('tickets:write')
@@ -98,6 +106,19 @@ export class TicketsController {
     return this.photos.list(user, id);
   }
 
+  @RequirePermissions('tickets:write')
+  @Post(':id/quote')
+  proposeQuote(@CurrentUser() user: AuthUser, @Param('id', new ParseUuidPipe()) id: string, @Body(new ZodValidationPipe(proposeQuoteSchema)) body: ProposeQuoteInput) {
+    return this.quotes.propose(user, id, body);
+  }
+
+  @RequirePermissions('tickets:write')
+  @HttpCode(200)
+  @Post(':id/quote/decision')
+  decideQuote(@CurrentUser() user: AuthUser, @Param('id', new ParseUuidPipe()) id: string, @Body(new ZodValidationPipe(staffQuoteDecisionSchema)) body: StaffQuoteDecisionInput) {
+    return this.quotes.decideForCustomer(user, id, body);
+  }
+
   @RequirePermissions('tickets:read')
   @Get(':id/receipt.pdf')
   async receipt(@CurrentUser() user: AuthUser, @Param('id', new ParseUuidPipe()) id: string, @Res() res: Response) {
@@ -119,13 +140,24 @@ export class TicketsController {
 /** Unauthenticated customer-facing status page data (receipt QR code target). */
 @Controller('public/tickets')
 export class PublicTicketsController {
-  constructor(private readonly tickets: TicketsService, private readonly db: DatabaseService) {}
+  constructor(private readonly tickets: TicketsService, private readonly quotes: QuotesService, private readonly db: DatabaseService) {}
 
   @Public()
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Get(':token')
-  status(@Param('token') token: string) {
+  async status(@Param('token') token: string) {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new NotFoundException();
-    return this.tickets.publicStatus(token, this.db.pool);
+    const status = await this.tickets.publicStatus(token, this.db.pool);
+    return { ...status, quote: await this.quotes.publicQuote(token, this.db.pool) };
+  }
+
+  /** The customer accepts or declines the price. Strictly rate limited: the 4-digit code must not be guessable by brute force. */
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post(':token/quote')
+  decide(@Param('token') token: string, @Body(new ZodValidationPipe(publicQuoteDecisionSchema)) body: PublicQuoteDecisionInput) {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new NotFoundException();
+    return this.quotes.publicDecide(token, body.code, body.accept, this.db.pool);
   }
 }

@@ -33,6 +33,8 @@ const SELECT = `
   SELECT t.id, t.number, t.status, t.problem, t.estimate_amount, t.final_amount, t.assigned_to, t.promised_at,
          t.public_token, t.created_at, t.updated_at, t.customer_id, t.device_id,
          (t.passcode_enc IS NOT NULL) AS has_passcode,
+         (SELECT CASE WHEN q.status = 'pending' AND q.expires_at <= now() THEN 'expired' ELSE q.status END
+            FROM ticket_quotes q WHERE q.ticket_id = t.id ORDER BY q.created_at DESC LIMIT 1) AS quote_status,
          c.name AS customer_name, c.phone AS customer_phone,
          d.brand, d.model, d.imei, d.color
   FROM tickets t
@@ -101,7 +103,15 @@ export class TicketsService {
          WHERE e.ticket_id = $1 ORDER BY e.id`,
         [id],
       );
-      return { ...toTicket(rows[0]), events: events.rows };
+      const quotes = await c.query(
+        `SELECT q.id, q.amount, q.previous_amount, q.reason, q.expires_at, q.created_at, q.decided_at, q.decided_via, q.decision_note,
+                CASE WHEN q.status = 'pending' AND q.expires_at <= now() THEN 'expired' ELSE q.status END AS status,
+                u.name AS created_by_name, d.name AS decided_by_name
+         FROM ticket_quotes q LEFT JOIN users u ON u.id = q.created_by LEFT JOIN users d ON d.id = q.decided_by
+         WHERE q.ticket_id = $1 ORDER BY q.created_at DESC`,
+        [id],
+      );
+      return { ...toTicket(rows[0]), events: events.rows, quotes: quotes.rows.map((q) => ({ ...q, amount: Number(q.amount), previous_amount: q.previous_amount === null ? null : Number(q.previous_amount) })) };
     });
   }
 
@@ -182,6 +192,10 @@ export class TicketsService {
         `UPDATE tickets SET status = $2, updated_at = now(), passcode_enc = CASE WHEN $3 THEN NULL ELSE passcode_enc END WHERE id = $1`,
         [id, input.status, CLOSED.includes(input.status)],
       );
+      if (input.status !== 'awaiting_approval') {
+        // The repair moved on (closed, or the shop overrode the wait): an open proposal can no longer be answered, so it is withdrawn.
+        await c.query("UPDATE ticket_quotes SET status = 'withdrawn' WHERE ticket_id = $1 AND status = 'pending'", [id]);
+      }
       await this.event(c, user, id, { type: 'status_changed', fromStatus: from, toStatus: input.status, note: input.note });
       const notify = STATUS_NOTIFICATIONS[input.status];
       if (notify) await this.notifications.enqueue(c, user.shopId, id, notify);

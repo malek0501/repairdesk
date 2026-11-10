@@ -10,9 +10,9 @@ export const DEFAULT_TEMPLATES: Record<NotificationEvent, Record<Locale, string>
     ar: 'مرحباً {customer_name}، استلمنا جهازك {device} (طلب رقم {ticket_number}). تابع الحالة: {tracking_url} - {shop_name}',
   },
   awaiting_approval: {
-    fr: 'Bonjour {customer_name}, le devis pour votre {device} est de {estimate}. Merci de nous confirmer pour lancer la réparation. - {shop_name}',
-    en: 'Hello {customer_name}, the quote for your {device} is {estimate}. Please confirm so we can start the repair. - {shop_name}',
-    ar: 'مرحباً {customer_name}، سعر إصلاح {device} هو {estimate}. يرجى التأكيد لنبدأ الإصلاح. - {shop_name}',
+    fr: 'Bonjour {customer_name}, le devis pour votre {device} est de {estimate}. Voir et accepter ou refuser : {tracking_url} - {shop_name}',
+    en: 'Hello {customer_name}, the quote for your {device} is {estimate}. View and accept or decline: {tracking_url} - {shop_name}',
+    ar: 'مرحباً {customer_name}، سعر إصلاح {device} هو {estimate}. للاطلاع والقبول أو الرفض: {tracking_url} - {shop_name}',
   },
   awaiting_parts: {
     fr: 'Bonjour {customer_name}, nous attendons une pièce pour votre {device} (n°{ticket_number}). Nous vous prévenons dès son arrivée. - {shop_name}',
