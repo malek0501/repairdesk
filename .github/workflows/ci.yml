@@ -100,7 +100,7 @@ jobs:
             echo "REGISTRATION_MODE=open"
           } > .env
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       # Builds api + web through the compose file, caching layers between runs.
       - name: Build images
