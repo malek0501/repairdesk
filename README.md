@@ -59,10 +59,10 @@ variables (SFTP or S3-compatible, see `.env.docker.example`) to copy every backu
 
 **Restore drill (do it monthly, and after any change to the setup)** - proves the newest backup restores, without touching production:
 ```
-docker compose run --rm --no-deps -v /secure/backup-key.txt:/keys/identity.txt:ro \
-  --entrypoint restore-test.sh backup /backups/repairdesk-XXXX.tar.age /keys/identity.txt
+docker compose --profile tools run --rm --no-deps -v /secure/backup-key.txt:/keys/identity.txt:ro \
+  --entrypoint restore-test.sh restore /backups/repairdesk-XXXX.tar.age /keys/identity.txt
 ```
-It restores into a temporary database and checks shops/customers/tickets/photos/migrations against the manifest and that row-level security survived.
+It uses the `restore` tooling service (root with normal capabilities) so it can read your private key even when that file is, correctly, readable only by you (mode 600); the always-on `backup` service has all capabilities dropped and could not. It restores into a temporary database and checks shops/customers/tickets/photos/migrations against the manifest and that row-level security survived.
 
 **Disaster recovery** (server lost, data corrupted): provision the stack, then
 ```
