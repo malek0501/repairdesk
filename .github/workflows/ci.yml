@@ -139,7 +139,9 @@ jobs:
         run: |
           docker compose exec -T backup backup.sh
           latest=$(docker compose exec -T backup sh -c 'ls -1t /backups/repairdesk-*.tar.age | head -1' | tr -d '\r')
-          docker compose run --rm --no-deps -v "$RUNNER_TEMP/ci-identity.txt:/keys/identity.txt:ro" \
+          # --user 0:0: the private key is (rightly) readable only by its owner, so the drill runs as root inside
+          # the container, exactly as you would on a real server.
+          docker compose run --rm --no-deps --user 0:0 -v "$RUNNER_TEMP/ci-identity.txt:/keys/identity.txt:ro" \
             --entrypoint restore-test.sh backup "$latest" /keys/identity.txt
 
       # Pilot mode: flip the stack to invitation-only, mint a code with the operator CLI, and test the whole flow.

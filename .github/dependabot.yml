@@ -1,4 +1,4 @@
-# Weekly update PRs, so security fixes arrive without anyone having to remember. Each PR runs the full CI above.
+# Weekly update PRs, so security fixes arrive without anyone having to remember. Each PR runs the full CI.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -6,8 +6,20 @@ updates:
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
     groups:
+      # All @nestjs/* packages must move together (separate PRs can never pass CI on their own)
+      nestjs:
+        patterns: ["@nestjs/*"]
+        update-types: [minor, patch]
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # NestJS 12 is ESM-only and this project is CommonJS, so it is pinned to 11 on purpose.
+      # Upgrade deliberately (with an ESM migration), not through an automatic PR.
+      - dependency-name: "@nestjs/*"
+        update-types: ["version-update:semver-major"]
+      # ts-jest (our test runner) does not support the TypeScript 7 compiler yet.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /e2e
