@@ -19,7 +19,7 @@ export default async function AppLayout({ children, params }: { children: React.
   }
 
   return (
-    <AppShell locale={locale} t={getDict(locale)} shopName={me.shop.name} userName={me.user.name}>
+    <AppShell locale={locale} t={getDict(locale)} shopName={me.shop.name} userName={me.user.name} isOwner={me.user.role === 'owner'} subscription={me.subscription}>
       {children}
     </AppShell>
   );

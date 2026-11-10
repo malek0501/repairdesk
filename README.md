@@ -83,6 +83,23 @@ docker compose run --rm migrate node dist/cli/invites.js revoke <id>
 Send the shop the printed link (`https://your-site/fr/register?invite=CODE`); the code is pre-filled. Codes are shown once and stored only as a hash.
 Set `REGISTRATION_MODE=open` to let anyone register.
 
+### Subscriptions, invoices and the operator console
+Every new shop starts a free trial (`BILLING_TRIAL_DAYS`, default 30). When a paid period ends the shop keeps FULL access for `BILLING_GRACE_DAYS` (default 14) with a banner,
+then becomes **read-only**: it can still view, print and download, the public tracking page keeps working, customer messages pause, and the owner can always open the
+Subscription page. Nothing is ever deleted; recording a payment restores everything instantly. A shop cannot change its own subscription (database permissions).
+
+Payments are recorded by hand for now (cash, transfer, wallet): the operator console creates the invoice (PDF, numbered `RD-YYYY-NNNNNN`) and moves the period end.
+Prices live in the `plans` table (PLACEHOLDERS: 49 TND/month, 490 TND/year; change with `UPDATE plans SET price_millimes = ...`). Amounts are stored in millimes.
+Invoice header (legal name, address, tax id: ask your accountant) comes from `BILLING_ISSUER_NAME` / `BILLING_ISSUER_LINES`; `BILLING_CONTACT` is shown to shops as "how to pay".
+
+**Operator accounts** (separate from shop accounts; password + authenticator-app code, session 30 min, every action audited):
+```
+docker compose run --rm migrate node dist/cli/admins.js create --email you@yourdomain.tn --name "Your Name"   # prints password + 2FA secret ONCE
+docker compose run --rm migrate node dist/cli/admins.js reset|disable --email you@yourdomain.tn
+```
+Sign in at `https://your-site/admin`. The console shows shop-level data only (name, owner contact, plan, dates, counts): never customers, repairs, devices or messages, and it cannot sign in as a shop.
+Consider also restricting `/admin` by IP in Caddy.
+
 ### Monitoring
 Point an external uptime monitor (UptimeRobot, Better Stack, ...) at `https://your-site/api/health`: 200 only if the web app, the API and the database all answer, 503 otherwise.
 Together with the backup heartbeat that covers "is it up" and "are backups still arriving". Docker logs are capped (10 MB x 5 per container) so they cannot fill the disk.

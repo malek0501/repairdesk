@@ -19,6 +19,12 @@ x-api-env: &api-env
   AUTH_RATE_LIMIT_PER_MIN: ${AUTH_RATE_LIMIT_PER_MIN:-10}
   # invite = only holders of a single-use code can create a shop (default); open = anyone can
   REGISTRATION_MODE: ${REGISTRATION_MODE:-invite}
+  # Subscription: free trial length, then days of full access after a period ends before the shop turns read-only
+  BILLING_TRIAL_DAYS: ${BILLING_TRIAL_DAYS:-30}
+  BILLING_GRACE_DAYS: ${BILLING_GRACE_DAYS:-14}
+  # Printed at the top of invoices; separate lines with |  (legal name, address, tax id: ask your accountant)
+  BILLING_ISSUER_NAME: ${BILLING_ISSUER_NAME:-RepairDesk}
+  BILLING_ISSUER_LINES: ${BILLING_ISSUER_LINES:-}
   TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
   TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
   TWILIO_FROM: ${TWILIO_FROM:-}
@@ -72,6 +78,8 @@ services:
     environment:
       DATABASE_URL: postgres://repairdesk_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/repairdesk
       MIGRATION_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/repairdesk
+      # Operator tooling (admins.js) encrypts each operator's 2FA secret with this key
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?set DATA_ENCRYPTION_KEY in .env}
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
@@ -98,6 +106,8 @@ services:
       API_URL: http://api:3001/api/v1
       # false ONLY for plain-http testing; keep true behind HTTPS
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      # Shown to shop owners on the subscription page ("to renew, contact us: ...")
+      BILLING_CONTACT: ${BILLING_CONTACT:-}
     depends_on:
       api: { condition: service_healthy }
 

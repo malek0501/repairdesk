@@ -18,6 +18,9 @@ const envSchema = z.object({
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
   // 'invite' = only people holding a valid single-use invitation code can create a shop (pilot phase).
   REGISTRATION_MODE: z.enum(['open', 'invite']).default('open'),
+  // Billing: length of the free trial and of the grace period (full access, banner) after a period ends.
+  BILLING_TRIAL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  BILLING_GRACE_DAYS: z.coerce.number().int().min(0).max(90).default(14),
   STORAGE_LOCAL_DIR: z.string().default('./storage-data'),
   // Base URL of the customer-facing web app; receipt QR codes point to <PUBLIC_WEB_URL>/t/<token>.
   PUBLIC_WEB_URL: z.string().url().default('http://localhost:3000'),

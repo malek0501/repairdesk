@@ -8,6 +8,7 @@ import {
 import { PoolClient } from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import { AuthUser } from '../auth/auth.types';
+import { BillingService } from '../billing/billing.service';
 import { AppConfig } from '../config/app-config';
 import { DatabaseService } from '../database/database.service';
 import { formatMoney } from '../tickets/receipt.service';
@@ -18,7 +19,7 @@ const PHONE_RE = /^\+[1-9][0-9]{6,14}$/;
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly db: DatabaseService, private readonly config: AppConfig) {}
+  constructor(private readonly db: DatabaseService, private readonly config: AppConfig, private readonly billing: BillingService) {}
 
   /**
    * Queue a customer message. MUST be called with the caller's tenant transaction so the outbox row
@@ -43,6 +44,7 @@ export class NotificationsService {
 
     const settings = { ...DEFAULT_SETTINGS, ...(r.settings?.notifications ?? {}) } as NotificationSettings;
     if (!settings.enabled) return null;
+    const sub = await this.billing.current(c);
 
     const locale = r.locale as Locale;
     const custom = await c.query('SELECT body FROM notification_templates WHERE event = $1 AND locale = $2', [event, locale]);
@@ -57,7 +59,8 @@ export class NotificationsService {
     });
 
     let skipReason: string | null = null;
-    if (r.notify_opt_out) skipReason = 'Customer opted out of notifications';
+    if (sub.readOnly) skipReason = 'Subscription inactive: customer messages are paused';
+    else if (r.notify_opt_out) skipReason = 'Customer opted out of notifications';
     else if (!PHONE_RE.test(r.phone)) skipReason = 'Phone number is not in international format (+...)';
     else {
       const used = await c.query("SELECT count(*)::int AS n FROM notifications WHERE created_at > now() - interval '1 day' AND status <> 'skipped'");

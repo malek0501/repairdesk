@@ -2,7 +2,9 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuditModule } from './audit/audit.service';
+import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
+import { BillingModule } from './billing/billing.module';
 import { ConfigModule } from './config/config.module';
 import { CustomersModule } from './customers/customers.module';
 import { DatabaseModule } from './database/database.module';
@@ -23,6 +25,9 @@ import { UsersModule } from './users/users.module';
       skipIf: () => process.env.NODE_ENV === 'test',
     }),
     AuthModule,
+    // After AuthModule: its global guard needs the signed-in user, which AuthModule's guard sets.
+    BillingModule,
+    AdminModule,
     UsersModule,
     CustomersModule,
     StorageModule,

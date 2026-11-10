@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   'reports:read',
   'users:manage',
   'notifications:manage',
+  'billing:read',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -220,3 +221,72 @@ export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>;
 
 /** One definition of how an invitation code is read: case-insensitive, ignoring spaces and dashes (used by API and CLI). */
 export const normalizeInviteCode = (raw: string) => raw.toUpperCase().replace(/[\s-]/g, '');
+
+// ---------- Billing ----------
+
+export const SUBSCRIPTION_STATUSES = ['trial', 'active', 'suspended', 'cancelled'] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+/**
+ * What a shop can do right now. Computed (never stored) from the subscription row, so it cannot drift:
+ *  - trial / active : normal use until the period ends
+ *  - past_due       : period ended, still FULL access during the grace period (banner asks to pay)
+ *  - read_only      : view, print and download only; nothing is ever deleted
+ *  - suspended      : the operator stopped the account on purpose (also read-only)
+ */
+export type AccessState = 'trial' | 'active' | 'past_due' | 'read_only' | 'suspended';
+
+export interface AccessInfo {
+  state: AccessState;
+  /** True when creating/changing data is refused. */
+  readOnly: boolean;
+  /** Whole days until the period ends (negative once it ended). */
+  daysLeft: number;
+  periodEnd: string;
+  /** End of the grace period (the moment the shop turns read-only); null when there is no grace. */
+  graceEnds: string | null;
+}
+
+export const DEFAULT_TRIAL_DAYS = 30;
+export const DEFAULT_GRACE_DAYS = 14;
+const DAY_MS = 86_400_000;
+
+export function accessState(
+  sub: { status: SubscriptionStatus; currentPeriodEnd: Date | string },
+  graceDays: number,
+  now: Date = new Date(),
+): AccessInfo {
+  const end = new Date(sub.currentPeriodEnd);
+  const daysLeft = Math.ceil((end.getTime() - now.getTime()) / DAY_MS);
+  const hasGrace = sub.status === 'trial' || sub.status === 'active';
+  const graceEnd = hasGrace ? new Date(end.getTime() + graceDays * DAY_MS) : null;
+  const base = { daysLeft, periodEnd: end.toISOString(), graceEnds: graceEnd?.toISOString() ?? null };
+
+  if (sub.status === 'suspended') return { ...base, state: 'suspended', readOnly: true };
+  if (end.getTime() >= now.getTime()) return { ...base, state: sub.status === 'trial' ? 'trial' : 'active', readOnly: false };
+  if (graceEnd && graceEnd.getTime() >= now.getTime()) return { ...base, state: 'past_due', readOnly: false };
+  return { ...base, state: 'read_only', readOnly: true };
+}
+
+export const PAYMENT_METHODS = ['cash', 'transfer', 'card', 'wallet', 'other'] as const;
+
+// ---------- Operator console ----------
+
+export const adminLoginSchema = z.object({
+  email,
+  password: z.string().min(1).max(128),
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+});
+export type AdminLoginInput = z.infer<typeof adminLoginSchema>;
+
+export const adminExtendSchema = z.object({ days: z.number().int().min(1).max(366), note: z.string().trim().max(200).default('') });
+export const adminSuspendSchema = z.object({ suspend: z.boolean(), reason: z.string().trim().max(200).default('') });
+export const adminPaymentSchema = z.object({
+  plan: z.string().trim().min(1).max(30),
+  /** Millimes; omitted = the plan's list price. */
+  amountMillimes: z.number().int().min(0).max(100_000_000).optional(),
+  method: z.enum(PAYMENT_METHODS),
+  reference: z.string().trim().max(120).default(''),
+  paidAt: z.string().datetime().optional(),
+});
+export const adminInviteSchema = z.object({ note: z.string().trim().max(120).default(''), days: z.number().int().min(1).max(365).default(14) });

@@ -6,6 +6,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { PoolClient } from 'pg';
 import { v7 as uuidv7 } from 'uuid';
 import { AuditService } from '../audit/audit.service';
+import { BillingService } from '../billing/billing.service';
 import { AppConfig } from '../config/app-config';
 import { DatabaseService } from '../database/database.service';
 import { AccessTokenPayload } from './auth.types';
@@ -39,6 +40,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly config: AppConfig,
     private readonly audit: AuditService,
+    private readonly billing: BillingService,
   ) {}
 
   hashPassword(password: string) {
@@ -73,6 +75,7 @@ export class AuthService {
           const ok = (await c.query('SELECT consume_shop_invite($1, $2) AS ok', [code, shopId])).rows[0].ok;
           if (!ok) throw new ForbiddenException('Invalid or expired invitation code');
         }
+        await this.billing.startTrial(c, shopId);
         await this.audit.record(c, { shopId, actorId: userId, action: 'shop.registered', entity: 'shop', entityId: shopId });
         const tokens = await this.issueTokens(c, { userId, shopId, role: 'owner' }, uuidv7());
         return { shopId, userId, ...tokens };
@@ -144,7 +147,9 @@ export class AuthService {
       );
       if (!rows[0]) throw new UnauthorizedException();
       const r = rows[0];
+      const subscription = await this.billing.current(c);
       return {
+        subscription,
         user: { id: r.user_id, name: r.user_name, email: r.email, role: r.role },
         shop: { id: r.shop_id, name: r.shop_name, country: r.country.trim(), currency: r.currency.trim(), locale: r.locale, timezone: r.timezone },
       };

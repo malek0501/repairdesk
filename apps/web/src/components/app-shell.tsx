@@ -1,11 +1,12 @@
 'use client';
 
-import { LayoutGrid, LogOut, Plus, Settings, Users, Wrench, type LucideIcon } from 'lucide-react';
+import { CreditCard, LayoutGrid, LogOut, Plus, Settings, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useId } from 'react';
-import type { Dict, Locale } from '@/lib/i18n';
+import type { Subscription } from '@/lib/api';
+import { fill, type Dict, type Locale } from '@/lib/i18n';
 import { LocaleSwitcher } from './locale-switcher';
 
 interface Props {
@@ -13,6 +14,8 @@ interface Props {
   t: Dict;
   shopName: string;
   userName: string;
+  isOwner: boolean;
+  subscription: Subscription;
   children: React.ReactNode;
 }
 
@@ -32,7 +35,7 @@ function Avatar({ name, size = 'size-10' }: { name: string; size?: string }) {
   );
 }
 
-export function AppShell({ locale, t, shopName, userName, children }: Props) {
+export function AppShell({ locale, t, shopName, userName, isOwner, subscription, children }: Props) {
   const pathname = usePathname();
   const uid = useId();
   const active = (href: string) => pathname === href || pathname.startsWith(href + '/');
@@ -41,6 +44,7 @@ export function AppShell({ locale, t, shopName, userName, children }: Props) {
     { href: `/${locale}/board`, label: t.nav.board, Icon: LayoutGrid },
     { href: `/${locale}/customers`, label: t.nav.customers, Icon: Users },
     { href: `/${locale}/settings`, label: t.nav.settings, Icon: Settings },
+    ...(isOwner ? [{ href: `/${locale}/billing`, label: t.billing.nav, Icon: CreditCard }] : []),
   ];
   const newHref = `/${locale}/new`;
 
@@ -102,6 +106,11 @@ export function AppShell({ locale, t, shopName, userName, children }: Props) {
           </div>
           <div className="flex items-center gap-1">
             <LocaleSwitcher current={locale} compact />
+            {isOwner && (
+              <Link href={`/${locale}/billing`} aria-label={t.billing.nav} className="grid size-11 place-items-center rounded-xl text-muted hover:text-fg">
+                <CreditCard aria-hidden className="size-5" />
+              </Link>
+            )}
             <Link href={`/${locale}/settings`} aria-label={t.nav.settings} className="grid size-11 place-items-center rounded-xl text-muted hover:text-fg">
               <Settings aria-hidden className="size-5" />
             </Link>
@@ -111,7 +120,10 @@ export function AppShell({ locale, t, shopName, userName, children }: Props) {
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 px-4 pt-5 sm:px-6 lg:px-8 lg:pt-8">{children}</main>
+        <main className="min-w-0 flex-1 px-4 pt-5 sm:px-6 lg:px-8 lg:pt-8">
+          <SubscriptionBanner locale={locale} t={t} sub={subscription} isOwner={isOwner} />
+          {children}
+        </main>
       </div>
 
       {/* ───────── Mobile: floating dock, thumb-reachable, with the main action lifted in the middle ───────── */}
@@ -140,5 +152,29 @@ function DockLink({ item, isActive, uid }: { item: { href: string; label: string
       <Icon aria-hidden className="relative size-6" strokeWidth={isActive ? 2.4 : 2} />
       <span className="relative">{label}</span>
     </Link>
+  );
+}
+
+/** Tells the shop, in plain words, where it stands. Silent while everything is fine (and for a trial with plenty of time left). */
+function SubscriptionBanner({ locale, t, sub, isOwner }: { locale: Locale; t: Dict; sub: Subscription; isOwner: boolean }) {
+  const b = t.billing.banner;
+  const date = (iso: string | null) => (iso ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso)) : '');
+  let text: string | null = null;
+  if (sub.state === 'trial' && sub.daysLeft <= 7) text = fill(b.trialEnding, { n: Math.max(sub.daysLeft, 0) });
+  else if (sub.state === 'past_due') text = fill(b.pastDue, { date: date(sub.graceEnds) });
+  else if (sub.state === 'read_only') text = b.readOnly;
+  else if (sub.state === 'suspended') text = b.suspended;
+  if (!text) return null;
+  const hard = sub.readOnly;
+  return (
+    <div role={hard ? 'alert' : 'status'} className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-4 py-3 text-sm font-semibold" style={{ background: hard ? 'rgb(200 30 60 / 0.1)' : 'rgb(217 119 6 / 0.12)', color: hard ? 'var(--danger)' : '#92400e' }}>
+      <TriangleAlert aria-hidden className="size-5 shrink-0" />
+      <span className="min-w-0 flex-1">{text}</span>
+      {isOwner ? (
+        <Link href={`/${locale}/billing`} className="underline underline-offset-4">{b.manage}</Link>
+      ) : (
+        <span className="font-medium opacity-80">{b.ownerHint}</span>
+      )}
+    </div>
   );
 }

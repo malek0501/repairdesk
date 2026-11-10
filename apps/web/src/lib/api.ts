@@ -1,6 +1,8 @@
 import 'server-only';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { LOCALE_COOKIE } from './cookies';
+import { DEFAULT_LOCALE, isLocale } from './i18n';
 import { getAccessToken } from './session';
 
 export const API_URL = process.env.API_URL ?? 'http://localhost:3001/api/v1';
@@ -34,6 +36,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const data = await res.json().catch(() => null);
   // An expired/revoked session anywhere sends the user through /logout (clears cookies) to the login page.
   if (res.status === 401) redirect('/logout');
+  // The shop is read-only (subscription over): every blocked action lands on the page that explains it and lets the owner renew.
+  if (res.status === 402) {
+    const saved = (await cookies()).get(LOCALE_COOKIE)?.value;
+    redirect(`/${saved && isLocale(saved) ? saved : DEFAULT_LOCALE}/billing?blocked=1`);
+  }
   if (!res.ok) throw new ApiError(res.status, data);
   return data as T;
 }
@@ -51,7 +58,38 @@ export async function publicApi<T>(path: string, body: unknown): Promise<T> {
   return data as T;
 }
 
+export type AccessState = 'trial' | 'active' | 'past_due' | 'read_only' | 'suspended';
+
+export interface Subscription {
+  state: AccessState;
+  readOnly: boolean;
+  daysLeft: number;
+  periodEnd: string;
+  graceEnds: string | null;
+  status: string;
+  planCode: string | null;
+}
+
+export interface Invoice {
+  id: string;
+  number: string;
+  plan_code: string;
+  period_start: string;
+  period_end: string;
+  amount_millimes: number;
+  method: string;
+  paid_at: string;
+}
+
+export interface BillingOverview {
+  subscription: Subscription;
+  invoices: Invoice[];
+  plans: Array<{ code: string; name: string; months: number; price_millimes: number }>;
+  graceDays: number;
+}
+
 export interface Me {
+  subscription: Subscription;
   user: { id: string; name: string; email: string; role: 'owner' | 'manager' | 'technician' | 'cashier' };
   shop: { id: string; name: string; country: string; currency: string; locale: string; timezone: string };
 }

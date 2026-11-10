@@ -157,6 +157,19 @@ jobs:
           test -n "$code"
           E2E_INVITE_CODE="$code" npm test --prefix e2e -- invite
 
+      # Subscriptions + operator console: invite from the console, register, record a payment, suspend, reactivate.
+      - name: Operator console and billing
+        env:
+          E2E_BASE_URL: http://localhost:8080
+          E2E_OUT: ${{ github.workspace }}/e2e-out
+        run: |
+          out=$(docker compose run --rm migrate node dist/cli/admins.js create --email ci-operator@example.com --name "CI Operator")
+          export E2E_ADMIN_EMAIL=ci-operator@example.com
+          export E2E_ADMIN_PASSWORD=$(echo "$out" | sed -n 's/^  password:  //p')
+          export E2E_ADMIN_SECRET=$(echo "$out" | sed -n 's/^  2FA secret: //p')
+          test -n "$E2E_ADMIN_PASSWORD" && test -n "$E2E_ADMIN_SECRET"
+          npm test --prefix e2e -- billing
+
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4

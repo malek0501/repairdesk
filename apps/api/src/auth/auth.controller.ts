@@ -4,12 +4,15 @@ import { changePasswordSchema, loginSchema, refreshSchema, registerShopSchema, t
 import { ZodValidationPipe } from '../common/zod.pipe';
 import { AuthService } from './auth.service';
 import { AuthUser } from './auth.types';
+import { AllowWhenReadOnly } from '../billing/billing.guard';
 import { CurrentUser, Public } from './decorators';
 
 // Auth endpoints get a much tighter rate limit than the rest of the API.
 // Tunable for automated browser tests (AUTH_RATE_LIMIT_PER_MIN); the default stays 10 per minute per client IP.
 const strict = { default: { limit: Number(process.env.AUTH_RATE_LIMIT_PER_MIN) || 10, ttl: 60_000 } };
 
+// Signing in/out, refreshing and changing the password must keep working when a shop is read-only.
+@AllowWhenReadOnly()
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
