@@ -1,0 +1,215 @@
+@import 'tailwindcss';
+
+/*
+ * RepairDesk design tokens.
+ * Direction: airy light UI over a soft blue/cyan mesh glow, frosted-glass panels, big radii, layered shadows.
+ * One gradient (cobalt -> indigo) is reserved for primary actions. White text on it is >= 5:1 (AA).
+ * Status is never colour-only: every status chip carries an icon and a label.
+ */
+:root {
+  --bg: #f1f3fa;
+  --glow-1: rgb(70 103 255 / 0.2);
+  --glow-2: rgb(20 184 220 / 0.16);
+  --glow-3: rgb(255 112 140 / 0.12);
+
+  --surface: #ffffff;
+  --glass: rgb(255 255 255 / 0.74);
+  --glass-border: rgb(255 255 255 / 0.95);
+  --surface-2: #e9edf8;
+  --fg: #0d1230;
+  --muted: #566082;
+  --border: rgb(13 18 48 / 0.09);
+  --border-strong: rgb(13 18 48 / 0.18);
+
+  --primary: #2447f5;
+  --grad: linear-gradient(135deg, #1f4ff0 0%, #4f46e5 100%);
+  --on-primary: #ffffff;
+  --primary-soft: rgb(36 71 245 / 0.1);
+  --ring: rgb(36 71 245 / 0.32);
+  --success: #15803d;
+  --danger: #c81e3c;
+
+  --sh-sm: 0 1px 2px rgb(13 18 48 / 0.05), 0 2px 8px rgb(13 18 48 / 0.04);
+  --sh-md: 0 1px 2px rgb(13 18 48 / 0.05), 0 10px 30px -8px rgb(13 18 48 / 0.14);
+  --sh-lg: 0 2px 4px rgb(13 18 48 / 0.05), 0 28px 64px -18px rgb(13 18 48 / 0.28);
+  --glow: 0 10px 28px -8px rgb(36 71 245 / 0.6);
+
+  --st-received-bg: #e6eaf3;      --st-received-fg: #27324d;
+  --st-diagnosed-bg: #ece8ff;     --st-diagnosed-fg: #5030c0;
+  --st-awaiting_approval-bg: #fff1cc; --st-awaiting_approval-fg: #8a4b06;
+  --st-awaiting_parts-bg: #ffe6d3;    --st-awaiting_parts-fg: #9a3a0b;
+  --st-repairing-bg: #dbe6ff;     --st-repairing-fg: #1c3fc4;
+  --st-ready-bg: #d5f5e1;         --st-ready-fg: #146c3a;
+  --st-picked_up-bg: #eceff5;     --st-picked_up-fg: #566082;
+  --st-cancelled-bg: #ffdfe3;     --st-cancelled-fg: #a3162e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #080c1c;
+    --glow-1: rgb(70 103 255 / 0.28);
+    --glow-2: rgb(20 184 220 / 0.14);
+    --glow-3: rgb(139 92 246 / 0.18);
+
+    --surface: #0f1530;
+    --glass: rgb(18 25 56 / 0.66);
+    --glass-border: rgb(255 255 255 / 0.09);
+    --surface-2: #171f40;
+    --fg: #eef1ff;
+    --muted: #9aa6c9;
+    --border: rgb(255 255 255 / 0.08);
+    --border-strong: rgb(255 255 255 / 0.17);
+
+    --primary: #7b95ff;
+    --grad: linear-gradient(135deg, #3857ff 0%, #6d5bff 100%);
+    --primary-soft: rgb(123 149 255 / 0.16);
+    --ring: rgb(123 149 255 / 0.45);
+    --success: #4ade80;
+    --danger: #ff7a8e;
+
+    --sh-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --sh-md: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -10px rgb(0 0 0 / 0.55);
+    --sh-lg: 0 2px 4px rgb(0 0 0 / 0.4), 0 30px 70px -20px rgb(0 0 0 / 0.7);
+    --glow: 0 10px 30px -8px rgb(80 100 255 / 0.65);
+
+    --st-received-bg: #232c4d;      --st-received-fg: #d5dcf2;
+    --st-diagnosed-bg: #2f2761;     --st-diagnosed-fg: #c9bcff;
+    --st-awaiting_approval-bg: #40310c; --st-awaiting_approval-fg: #ffd37a;
+    --st-awaiting_parts-bg: #43250f;    --st-awaiting_parts-fg: #ffbb8a;
+    --st-repairing-bg: #1a2a63;     --st-repairing-fg: #a9bcff;
+    --st-ready-bg: #0f3a25;         --st-ready-fg: #8ff0b4;
+    --st-picked_up-bg: #1b2342;     --st-picked_up-fg: #9aa6c9;
+    --st-cancelled-bg: #43161d;     --st-cancelled-fg: #ffa8b4;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --font-sans: var(--font-jakarta), var(--font-arabic), system-ui, sans-serif;
+  --font-display: var(--font-sora), var(--font-arabic), system-ui, sans-serif;
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  font-family: var(--font-jakarta), var(--font-arabic), system-ui, sans-serif;
+  min-height: 100dvh;
+  line-height: 1.55;
+  font-feature-settings: 'cv11', 'ss01';
+  touch-action: manipulation;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+[dir='rtl'] body {
+  font-family: var(--font-arabic), var(--font-jakarta), system-ui, sans-serif;
+}
+[dir='rtl'] .font-display {
+  font-family: var(--font-arabic), var(--font-sora), system-ui, sans-serif;
+}
+
+/* Fixed mesh glow behind everything (a pseudo-element, so it also works on iOS where fixed backgrounds jitter). */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 38rem at 8% -8%, var(--glow-1), transparent 62%),
+    radial-gradient(48rem 34rem at 100% 2%, var(--glow-2), transparent 60%),
+    radial-gradient(42rem 30rem at 55% 112%, var(--glow-3), transparent 60%),
+    var(--bg);
+}
+
+::selection { background: var(--primary-soft); }
+
+:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+@layer components {
+  /* Frosted glass panel */
+  .glass {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    backdrop-filter: blur(18px) saturate(1.5);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--sh-md);
+    border-radius: 1.5rem;
+  }
+  .glass-solid {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--sh-sm);
+    border-radius: 1.5rem;
+  }
+
+  /* Buttons: >= 48px tall, 16px text, clear pressed state */
+  .btn {
+    @apply relative inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-5 text-base font-semibold whitespace-nowrap select-none;
+    transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s, filter 0.2s, background-color 0.2s;
+  }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+  .btn:disabled { @apply cursor-not-allowed opacity-60; }
+  .btn-primary {
+    background: var(--grad);
+    color: var(--on-primary);
+    box-shadow: var(--glow), inset 0 1px 0 rgb(255 255 255 / 0.25);
+  }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+  .btn-primary:active:not(:disabled) { transform: scale(0.97); }
+  .btn-ghost {
+    background: var(--glass);
+    color: var(--fg);
+    border: 1px solid var(--border-strong);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+  .btn-ghost:hover:not(:disabled) { background: var(--surface-2); }
+  .btn-sm { @apply min-h-11 rounded-xl px-4 text-sm; }
+
+  .input {
+    @apply w-full rounded-2xl border px-4 text-base;
+    min-height: 3.25rem;
+    background: var(--surface);
+    border-color: var(--border-strong);
+    color: var(--fg);
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .input::placeholder { color: var(--muted); opacity: 0.7; }
+  .input:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--border-strong)); }
+  .input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px var(--ring); }
+  .input[aria-invalid='true'] { border-color: var(--danger); }
+  textarea.input { @apply py-3.5; min-height: 6.5rem; resize: vertical; }
+  .input-icon { padding-inline-start: 3rem; }
+
+  .label { @apply mb-2 block text-sm font-semibold; }
+  .hint { @apply mt-2 text-sm; color: var(--muted); }
+
+  .eyebrow { @apply text-xs font-bold tracking-[0.14em] uppercase; color: var(--muted); }
+}
+
+@keyframes drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(3%, -4%, 0) scale(1.08); }
+}
+.drift { animation: drift 14s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

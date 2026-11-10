@@ -1,0 +1,184 @@
+# Full RepairDesk stack:  Caddy -> web (Next.js) -> api (NestJS) -> Postgres, plus nightly encrypted backups.
+#
+#   cp .env.docker.example .env      # then fill in the secrets
+#   docker compose up -d --build
+#
+# Only Caddy publishes ports. Postgres, the API, the web app and the backup job live on a private network.
+# For local development add the dev file (publishes Postgres on :5432):
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://repairdesk_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/repairdesk
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+  DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?set DATA_ENCRYPTION_KEY in .env}
+  PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-http://localhost}
+  CORS_ORIGINS: ${PUBLIC_WEB_URL:-http://localhost}
+  NOTIFY_DRIVER: ${NOTIFY_DRIVER:-console}
+  NOTIFICATIONS_WORKER_ENABLED: "true"
+  AUTH_RATE_LIMIT_PER_MIN: ${AUTH_RATE_LIMIT_PER_MIN:-10}
+  # invite = only holders of a single-use code can create a shop (default); open = anyone can
+  REGISTRATION_MODE: ${REGISTRATION_MODE:-invite}
+  TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+  TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+  TWILIO_FROM: ${TWILIO_FROM:-}
+  WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+  WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+
+# Without a cap, Docker's default json-file logs grow forever and eventually fill the server's disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-hardening: &hardening
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp"]
+  logging: *logging
+
+# Database connection used by the backup tooling (as the owner, so row level security does not hide any tenant).
+x-backup-db: &backup-db
+  PGHOST: postgres
+  PGUSER: postgres
+  PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  PGDATABASE: repairdesk
+  APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: repairdesk
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d repairdesk"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # One-shot job: applies SQL migrations (as the owner) and creates/updates the restricted app role.
+  migrate:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    image: repairdesk-api:local
+    command: ["node", "dist/database/migrate-cli.js"]
+    environment:
+      DATABASE_URL: postgres://repairdesk_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/repairdesk
+      MIGRATION_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/repairdesk
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    logging: *logging
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+
+  api:
+    <<: *hardening
+    image: repairdesk-api:local
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment: *api-env
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    <<: *hardening
+    image: repairdesk-web:local
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    environment:
+      API_URL: http://api:3001/api/v1
+      # false ONLY for plain-http testing; keep true behind HTTPS
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    depends_on:
+      api: { condition: service_healthy }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      web: { condition: service_healthy }
+
+  # Nightly encrypted backup of the database AND the photos (see README "Backups"). The server only holds the
+  # PUBLIC key: even if the server is stolen, old backups cannot be decrypted without the private key you keep offline.
+  backup:
+    build: { context: ., dockerfile: infra/backup/Dockerfile }
+    image: repairdesk-backup:local
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      <<: *backup-db
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?set BACKUP_AGE_RECIPIENT in .env (a PUBLIC age key, see README Backups)}
+      BACKUP_AT: ${BACKUP_AT:-02:30}
+      BACKUP_KEEP_RECENT: ${BACKUP_KEEP_RECENT:-14}
+      BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+      # Optional off-site copy at ANOTHER provider/city (any rclone backend; SFTP or S3-compatible below)
+      BACKUP_RCLONE_REMOTE: ${BACKUP_RCLONE_REMOTE:-}
+      RCLONE_CONFIG_OFFSITE_TYPE: ${RCLONE_CONFIG_OFFSITE_TYPE:-}
+      RCLONE_CONFIG_OFFSITE_HOST: ${RCLONE_CONFIG_OFFSITE_HOST:-}
+      RCLONE_CONFIG_OFFSITE_PORT: ${RCLONE_CONFIG_OFFSITE_PORT:-}
+      RCLONE_CONFIG_OFFSITE_USER: ${RCLONE_CONFIG_OFFSITE_USER:-}
+      RCLONE_CONFIG_OFFSITE_PASS: ${RCLONE_CONFIG_OFFSITE_PASS:-}
+      RCLONE_CONFIG_OFFSITE_KEY_FILE: ${RCLONE_CONFIG_OFFSITE_KEY_FILE:-}
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${RCLONE_CONFIG_OFFSITE_PROVIDER:-}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${RCLONE_CONFIG_OFFSITE_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY:-}
+    volumes:
+      - storage:/data/storage:ro
+      - backups:/backups
+      - ${BACKUP_SSH_KEY_FILE:-/dev/null}:/keys/offsite_key:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 5m
+      timeout: 10s
+      retries: 1
+      start_period: 15m
+    depends_on:
+      postgres: { condition: service_healthy }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+
+  # Disaster-recovery tool, NOT started by `up`. Replaces the live data with a backup (README "Backups").
+  restore:
+    profiles: ["tools"]
+    image: repairdesk-backup:local
+    entrypoint: ["restore.sh"]
+    user: "0:0"
+    environment:
+      <<: *backup-db
+    volumes:
+      - storage:/data/storage
+      - backups:/backups:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  storage:
+  backups:
+  caddy_data:
+  caddy_config:

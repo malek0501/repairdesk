@@ -1,0 +1,22 @@
+{
+  "name": "repairdesk",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w @repairdesk/shared",
+    "db:up": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres",
+    "db:down": "docker compose -f docker-compose.yml -f docker-compose.dev.yml stop postgres",
+    "db:migrate": "npm run migrate -w @repairdesk/api",
+    "dev:api": "npm run start:dev -w @repairdesk/api",
+    "test": "npm run build:shared && npm test -w @repairdesk/api",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f --tail=100",
+    "typecheck": "npm run build:shared && npm run typecheck -w @repairdesk/api && npm run typecheck -w @repairdesk/web",
+    "e2e": "npm test --prefix e2e",
+    "ci": "npm run typecheck && npm test && npm run build -w @repairdesk/web"
+  }
+}

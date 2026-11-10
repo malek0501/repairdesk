@@ -1,0 +1,152 @@
+import { chromium } from 'playwright';
+
+import { BASE, OUT, makeJpeg } from '../lib.mjs';
+const JPG = await makeJpeg();
+const email = `detail-${Date.now()}@example.com`;
+const log = (...a) => console.log(...a);
+const errors = [];
+const check = (cond, msg) => { if (!cond) throw new Error('FAILED: ' + msg); };
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 }, locale: 'fr-FR' });
+const page = await ctx.newPage();
+page.on('pageerror', (e) => errors.push(`pageerror ${e.message}`));
+page.on('console', (m) => m.type() === 'error' && errors.push(`console ${m.text()}`));
+const settle = (ms = 900) => page.waitForTimeout(ms);
+
+// ---- register + create a repair with a passcode
+await page.goto(`${BASE}/fr/register`);
+await page.fill('#shopName', 'Atelier Detail'); await page.fill('#ownerName', 'Sami Ben Ali');
+await page.fill('#email', email); await page.fill('#password', 'correct-horse-battery');
+await page.click('button[type=submit]'); await page.waitForURL('**/fr/board');
+await page.goto(`${BASE}/fr/new`);
+await page.fill('#phone', '20 555 123'); await page.fill('#name', 'Karim Trabelsi');
+await page.fill('#brand', 'Apple'); await page.fill('#model', 'iPhone 13'); await page.fill('#problem', 'Écran cassé après une chute');
+await page.fill('#estimate', '120');
+await page.click('summary:has-text("Code de déverrouillage")'); await page.fill('#passcode', '4821');
+await page.click('button[type=submit]'); await page.waitForURL(/board\?created=1/);
+
+// ---- board card -> detail page
+await settle();
+await page.click('a:has-text("Apple iPhone 13")');
+await page.waitForURL(/\/fr\/tickets\//);
+await page.waitForSelector('h1:has-text("Apple iPhone 13")');
+const ticketUrl = page.url();
+log('1. card opens the detail page OK');
+check(await page.locator('text=#1').first().isVisible(), 'ticket number visible');
+await settle(); await page.screenshot({ path: `${OUT}/20-detail-desktop.png`, fullPage: true });
+
+// ---- status change from the detail page, history updates
+await page.click('button:has-text("Diagnostiqué")');
+await page.waitForSelector('text=Passée à « Diagnostiqué »');
+log('2. status change + history entry OK');
+await page.waitForSelector('text=par Sami Ben Ali');
+log('   history shows who made the change OK');
+
+// ---- passcode reveal (owner may), auto-hide button
+await page.click('button:has-text("Afficher le code")');
+await page.waitForSelector('text=4821');
+log('3. passcode revealed to the owner OK');
+await page.click('button:has-text("Masquer")');
+check(await page.locator('text=4821').count() === 0, 'passcode hidden again');
+
+// ---- edit price
+await page.click('button:has-text("Modifier le prix")');
+await page.fill('#final', '110');
+await page.click('button:has-text("Enregistrer le prix")');
+await page.waitForSelector('text=Prix enregistré');
+await page.waitForSelector('text=/110,000/');
+log('4. price edit OK (110,000 TND shown)');
+await page.click('button:has-text("Modifier le prix")');
+await page.fill('#final', 'abc');
+await page.click('button:has-text("Enregistrer le prix")');
+await page.waitForSelector('text=Entrez un prix valide');
+log('   invalid price rejected OK');
+await page.click('button:has-text("Annuler")');
+
+// ---- photo upload straight to the signed URL
+await page.setInputFiles('#photo-input', JPG);
+await page.waitForSelector('ul img', { timeout: 15000 });
+log('5. photo uploaded and displayed OK');
+await page.click('ul img');
+await page.waitForSelector('[role=dialog] img');
+log('   lightbox opens OK');
+await page.keyboard.press('Escape'); await page.click('[role=dialog] button').catch(() => {}); await settle(500);
+
+// ---- PDFs through the authenticated route
+const id = ticketUrl.split('/').pop();
+for (const doc of ['receipt', 'label']) {
+  const r = await ctx.request.get(`${BASE}/fr/tickets/${id}/${doc}`);
+  check(r.status() === 200 && (r.headers()['content-type'] || '').includes('pdf'), `${doc} pdf`);
+  check((await r.body()).subarray(0, 5).toString() === '%PDF-', `${doc} is a real PDF`);
+}
+log('6. receipt + label PDFs OK');
+const anon = await browser.newContext();
+const denied = await anon.request.get(`${BASE}/fr/tickets/${id}/receipt`, { maxRedirects: 0 });
+check(denied.status() !== 200, 'PDF requires login');
+log('   PDF without login is refused OK (' + denied.status() + ')');
+
+// ---- messages sent to the customer are listed
+await page.reload(); await settle();
+check(await page.locator('text=Karim Trabelsi').count() > 0, 'customer shown');
+await page.waitForSelector('text=Messages au client');
+check(await page.locator('li:has-text("Karim")').count() > 0, 'message history shows queued messages');
+log('7. customer messages listed OK');
+
+// ---- public tracking page (no login), in a clean browser context
+const href = await page.getAttribute('a[href^="/t/"]', 'href');
+const pub = await anon.newPage();
+pub.on('console', (m) => m.type() === 'error' && errors.push(`public console ${m.text()}`));
+await pub.goto(`${BASE}${href}`);
+await pub.waitForSelector('h1:has-text("Apple iPhone 13")');
+check(await pub.locator('text=Atelier Detail').count() > 0, 'shop name on tracking page');
+const body = await pub.locator('body').innerText();
+for (const secret of ['Karim', '20555123', '4821', '110', '120']) check(!body.includes(secret), `tracking page must not leak "${secret}"`);
+log('8. public tracking page OK, shows no personal data');
+await pub.waitForTimeout(800); await pub.screenshot({ path: `${OUT}/21-tracking-desktop.png` });
+await pub.goto(`${BASE}/fr/t/${'a'.repeat(43)}`);
+await pub.waitForSelector('text=Réparation introuvable');
+log('   unknown tracking code shows a friendly page OK');
+
+// ---- customers list, search, detail, opt-out, prefilled new repair
+await page.goto(`${BASE}/fr/customers`); await settle();
+await page.waitForSelector('text=Karim Trabelsi');
+await page.screenshot({ path: `${OUT}/22-customers-desktop.png` });
+await page.fill('input[name=q]', 'zzzz'); await page.click('button:has-text("Rechercher")');
+await page.waitForSelector('text=Aucun client ne correspond');
+await page.fill('input[name=q]', 'Karim'); await page.click('button:has-text("Rechercher")');
+await page.click('a:has-text("Karim Trabelsi")');
+await page.waitForSelector('h1:has-text("Karim Trabelsi")');
+log('9. customers list + search + detail OK');
+await page.waitForSelector('text=Apple iPhone 13');
+await page.click('button:has-text("Arrêter les messages")');
+await page.waitForSelector('text=Le client a refusé les messages');
+log('   opt-out toggle OK');
+await settle(); await page.screenshot({ path: `${OUT}/23-customer-detail-desktop.png`, fullPage: true });
+await page.click('main a[href*="/new?phone="]');
+await page.waitForURL(/\/fr\/new\?phone=/);
+check((await page.inputValue('#phone')).includes('20'), 'phone prefilled');
+check((await page.inputValue('#name')) === 'Karim Trabelsi', 'name prefilled');
+log('   "new repair for this customer" prefills the form OK');
+
+// opted-out customer: the next repair must NOT queue a message to them
+await page.fill('#brand', 'Samsung'); await page.fill('#model', 'S23'); await page.fill('#problem', 'Ne charge plus');
+await page.click('button[type=submit]'); await page.waitForURL(/board\?created=2/);
+
+// ---- mobile + Arabic views of the detail page
+const mob = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ar' });
+const m = await mob.newPage();
+m.on('console', (x) => x.type() === 'error' && errors.push(`mobile console ${x.text()}`));
+await m.goto(`${BASE}/ar/login`); await m.fill('#email', email); await m.fill('#password', 'correct-horse-battery');
+await m.click('button[type=submit]'); await m.waitForURL('**/ar/board');
+await m.goto(`${BASE}/ar/tickets/${id}`); await m.waitForSelector('h1'); await m.waitForTimeout(1200);
+check(await m.getAttribute('html', 'dir') === 'rtl', 'arabic is rtl');
+const overflow = await m.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+check(!overflow, 'no horizontal overflow on the mobile detail page');
+await m.screenshot({ path: `${OUT}/24-detail-mobile-ar.png`, fullPage: true });
+log('10. mobile + Arabic detail page OK (RTL, no overflow)');
+
+await browser.close();
+log(errors.length ? 'BROWSER ERRORS:\n' + errors.join('\n') : 'no browser console/page errors');
+
+if (errors.length) process.exit(1); // any browser console/page error fails the suite

@@ -1,0 +1,222 @@
+import { z } from 'zod';
+
+// ---------- Roles & permissions (single source of truth for API + web) ----------
+
+export const ROLES = ['owner', 'manager', 'technician', 'cashier'] as const;
+export type Role = (typeof ROLES)[number];
+
+export const PERMISSIONS = [
+  'customers:read',
+  'customers:write',
+  'tickets:read',
+  'tickets:write',
+  'tickets:delete',
+  'payments:write',
+  'reports:read',
+  'users:manage',
+  'notifications:manage',
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+
+export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
+  owner: PERMISSIONS,
+  manager: [
+    'customers:read',
+    'customers:write',
+    'tickets:read',
+    'tickets:write',
+    'tickets:delete',
+    'payments:write',
+    'reports:read',
+    'notifications:manage',
+  ],
+  technician: ['customers:read', 'tickets:read', 'tickets:write'],
+  cashier: ['customers:read', 'customers:write', 'tickets:read', 'payments:write'],
+};
+
+export function roleHasPermission(role: Role, permission: Permission): boolean {
+  return ROLE_PERMISSIONS[role].includes(permission);
+}
+
+// ---------- Ticket state machine ----------
+
+export const TICKET_STATUSES = [
+  'received',
+  'diagnosed',
+  'awaiting_approval',
+  'awaiting_parts',
+  'repairing',
+  'ready',
+  'picked_up',
+  'cancelled',
+] as const;
+export type TicketStatus = (typeof TICKET_STATUSES)[number];
+
+export const TICKET_TRANSITIONS: Record<TicketStatus, readonly TicketStatus[]> = {
+  received: ['diagnosed', 'cancelled'],
+  diagnosed: ['awaiting_approval', 'repairing', 'cancelled'],
+  awaiting_approval: ['repairing', 'awaiting_parts', 'cancelled'],
+  awaiting_parts: ['repairing', 'cancelled'],
+  repairing: ['awaiting_parts', 'ready', 'cancelled'],
+  ready: ['picked_up', 'repairing'],
+  picked_up: [],
+  cancelled: [],
+};
+
+export function canTransition(from: TicketStatus, to: TicketStatus): boolean {
+  return TICKET_TRANSITIONS[from].includes(to);
+}
+
+// ---------- Validation schemas ----------
+
+const email = z.string().trim().toLowerCase().email().max(254);
+// Length check matters more than composition rules; argon2 handles the rest.
+const password = z.string().min(10, 'Password must be at least 10 characters').max(128);
+const phone = z
+  .string()
+  .trim()
+  .regex(/^\+?[0-9 ]{6,20}$/, 'Invalid phone number')
+  .transform((v) => v.replace(/ /g, ''));
+
+export const registerShopSchema = z.object({
+  shopName: z.string().trim().min(2).max(100),
+  country: z.string().trim().toUpperCase().length(2),
+  currency: z.string().trim().toUpperCase().length(3),
+  locale: z.enum(['fr', 'ar', 'en']).default('fr'),
+  timezone: z.string().trim().min(1).max(64).default('UTC'),
+  ownerName: z.string().trim().min(2).max(100),
+  email,
+  password,
+  /** Required only when the server runs in invitation-only mode. */
+  inviteCode: z.string().trim().max(64).optional(),
+});
+export type RegisterShopInput = z.infer<typeof registerShopSchema>;
+
+export const loginSchema = z.object({ email, password: z.string().min(1).max(128) });
+export type LoginInput = z.infer<typeof loginSchema>;
+
+export const refreshSchema = z.object({ refreshToken: z.string().min(10).max(300) });
+
+export const createUserSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email,
+  password,
+  role: z.enum(ROLES).refine((r) => r !== 'owner', 'Cannot create another owner'),
+});
+export type CreateUserInput = z.infer<typeof createUserSchema>;
+
+export const updateUserSchema = z
+  .object({
+    role: z.enum(ROLES).refine((r) => r !== 'owner', 'Cannot make someone an owner').optional(),
+    status: z.enum(['active', 'disabled']).optional(),
+  })
+  .refine((v) => v.role !== undefined || v.status !== undefined, 'Nothing to update');
+export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+
+export const resetPasswordSchema = z.object({ password });
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+export const changePasswordSchema = z
+  .object({ currentPassword: z.string().min(1).max(128), newPassword: password })
+  .refine((v) => v.currentPassword !== v.newPassword, { message: 'New password must be different', path: ['newPassword'] });
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
+export const createCustomerSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  phone,
+  email: email.optional(),
+  notes: z.string().trim().max(2000).optional(),
+  notifyOptOut: z.boolean().optional(),
+});
+export type CreateCustomerInput = z.infer<typeof createCustomerSchema>;
+
+export const updateCustomerSchema = createCustomerSchema.partial();
+export type UpdateCustomerInput = z.infer<typeof updateCustomerSchema>;
+
+const money = z.number().int().min(0).max(1_000_000_000_000);
+
+export const createTicketSchema = z.object({
+  customerId: z.string().uuid(),
+  device: z.object({
+    brand: z.string().trim().min(1).max(60),
+    model: z.string().trim().min(1).max(100),
+    imei: z.string().trim().regex(/^[0-9]{14,16}$/, 'IMEI must be 14-16 digits').optional(),
+    color: z.string().trim().max(40).optional(),
+  }),
+  problem: z.string().trim().min(2).max(2000),
+  estimateAmount: money.optional(),
+  promisedAt: z.string().datetime().optional(),
+  passcode: z.string().max(100).optional(),
+  assignedTo: z.string().uuid().optional(),
+});
+export type CreateTicketInput = z.infer<typeof createTicketSchema>;
+
+export const updateTicketSchema = z.object({
+  problem: z.string().trim().min(2).max(2000).optional(),
+  estimateAmount: money.nullable().optional(),
+  finalAmount: money.nullable().optional(),
+  promisedAt: z.string().datetime().nullable().optional(),
+  assignedTo: z.string().uuid().nullable().optional(),
+});
+export type UpdateTicketInput = z.infer<typeof updateTicketSchema>;
+
+export const changeStatusSchema = z.object({
+  status: z.enum(TICKET_STATUSES),
+  note: z.string().trim().max(500).optional(),
+});
+export type ChangeStatusInput = z.infer<typeof changeStatusSchema>;
+
+export const PHOTO_KINDS = ['intake', 'before', 'after', 'other'] as const;
+export const createPhotoSchema = z.object({ kind: z.enum(PHOTO_KINDS).default('intake') });
+export type CreatePhotoInput = z.infer<typeof createPhotoSchema>;
+
+export const ticketListQuerySchema = z.object({
+  status: z.enum(TICKET_STATUSES).optional(),
+  customerId: z.string().uuid().optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type TicketListQuery = z.infer<typeof ticketListQuerySchema>;
+
+export const listQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type ListQuery = z.infer<typeof listQuerySchema>;
+
+// ---------- Notifications ----------
+
+export const NOTIFICATION_EVENTS = ['ticket_received', 'awaiting_approval', 'awaiting_parts', 'ready'] as const;
+export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
+export const NOTIFICATION_CHANNELS = ['whatsapp', 'sms'] as const;
+export const TEMPLATE_VARIABLES = ['customer_name', 'ticket_number', 'device', 'shop_name', 'estimate', 'tracking_url'] as const;
+
+export const notificationSettingsSchema = z.object({
+  enabled: z.boolean(),
+  channels: z.array(z.enum(NOTIFICATION_CHANNELS)).min(1).max(2).refine((c) => new Set(c).size === c.length, 'Duplicate channel'),
+  dailyLimit: z.number().int().min(1).max(10000).default(200),
+});
+export type NotificationSettings = z.infer<typeof notificationSettingsSchema>;
+
+export const updateTemplateSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(5)
+    .max(600)
+    .refine((b) => [...b.matchAll(/\{([a-z_]+)\}/g)].every((m) => (TEMPLATE_VARIABLES as readonly string[]).includes(m[1])), {
+      message: `Unknown placeholder. Allowed: ${TEMPLATE_VARIABLES.join(', ')}`,
+    }),
+});
+
+export const notificationListQuerySchema = z.object({
+  ticketId: z.string().uuid().optional(),
+  status: z.enum(['pending', 'sending', 'sent', 'failed', 'skipped']).optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>;
+
+/** One definition of how an invitation code is read: case-insensitive, ignoring spaces and dashes (used by API and CLI). */
+export const normalizeInviteCode = (raw: string) => raw.toUpperCase().replace(/[\s-]/g, '');

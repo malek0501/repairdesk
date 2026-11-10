@@ -1,0 +1,144 @@
+'use client';
+
+import { LayoutGrid, LogOut, Plus, Settings, Users, Wrench, type LucideIcon } from 'lucide-react';
+import { motion } from 'motion/react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useId } from 'react';
+import type { Dict, Locale } from '@/lib/i18n';
+import { LocaleSwitcher } from './locale-switcher';
+
+interface Props {
+  locale: Locale;
+  t: Dict;
+  shopName: string;
+  userName: string;
+  children: React.ReactNode;
+}
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
+
+function Avatar({ name, size = 'size-10' }: { name: string; size?: string }) {
+  return (
+    <span className={`${size} grid shrink-0 place-items-center rounded-xl text-sm font-bold text-white`} style={{ background: 'var(--grad)' }} aria-hidden>
+      {initials(name) || '?'}
+    </span>
+  );
+}
+
+export function AppShell({ locale, t, shopName, userName, children }: Props) {
+  const pathname = usePathname();
+  const uid = useId();
+  const active = (href: string) => pathname === href || pathname.startsWith(href + '/');
+
+  const nav: Array<{ href: string; label: string; Icon: LucideIcon }> = [
+    { href: `/${locale}/board`, label: t.nav.board, Icon: LayoutGrid },
+    { href: `/${locale}/customers`, label: t.nav.customers, Icon: Users },
+    { href: `/${locale}/settings`, label: t.nav.settings, Icon: Settings },
+  ];
+  const newHref = `/${locale}/new`;
+
+  return (
+    <div className="min-h-dvh lg:grid lg:grid-cols-[18.5rem_1fr]">
+      {/* ───────── Desktop: floating glass sidebar (on the start side, so it mirrors in Arabic) ───────── */}
+      <aside className="sticky top-0 hidden h-dvh p-4 lg:block">
+        <div className="glass flex h-full flex-col p-4">
+          <div className="flex items-center gap-2.5 px-2 pt-1 text-lg font-bold">
+            <span className="grid size-10 place-items-center rounded-xl text-white" style={{ background: 'var(--grad)', boxShadow: 'var(--glow)' }}>
+              <Wrench aria-hidden className="size-5" />
+            </span>
+            <span className="font-display tracking-tight">{t.appName}</span>
+          </div>
+
+          <Link href={newHref} className="btn btn-primary mt-7 w-full">
+            <Plus aria-hidden className="size-5" strokeWidth={2.6} /> {t.nav.newRepair}
+          </Link>
+
+          <nav aria-label="Main" className="mt-6 flex flex-col gap-1">
+            {nav.map(({ href, label, Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active(href) ? 'page' : undefined}
+                className={`relative flex min-h-12 items-center gap-3 rounded-2xl px-4 font-semibold transition-colors ${active(href) ? 'text-primary' : 'text-muted hover:text-fg'}`}
+              >
+                {active(href) && (
+                  <motion.span layoutId={`${uid}-pill`} className="absolute inset-0 rounded-2xl bg-primary-soft" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />
+                )}
+                <Icon aria-hidden className="relative size-5" />
+                <span className="relative">{label}</span>
+              </Link>
+            ))}
+          </nav>
+
+          <div className="mt-auto space-y-3 pt-4">
+            <LocaleSwitcher current={locale} />
+            <div className="flex items-center gap-3 rounded-2xl p-2" style={{ background: 'var(--surface-2)' }}>
+              <Avatar name={shopName} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-bold">{shopName}</p>
+                <p className="truncate text-xs text-muted">{userName}</p>
+              </div>
+              <a href={`/${locale}/logout`} aria-label={t.nav.logout} title={t.nav.logout} className="grid size-10 place-items-center rounded-xl text-muted transition-colors hover:bg-surface hover:text-fg">
+                <LogOut aria-hidden className="size-5 rtl:-scale-x-100" />
+              </a>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <div className="flex min-h-dvh min-w-0 flex-col pb-32 lg:pb-0">
+        {/* ───────── Mobile top bar ───────── */}
+        <header className="glass sticky top-3 z-20 mx-3 mt-3 flex items-center justify-between gap-2 py-2 ps-3 pe-2 lg:hidden" style={{ borderRadius: '1.25rem' }}>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Avatar name={shopName} size="size-10" />
+            <p className="hidden truncate font-display text-sm font-semibold min-[430px]:block">{shopName}</p>
+          </div>
+          <div className="flex items-center gap-1">
+            <LocaleSwitcher current={locale} compact />
+            <Link href={`/${locale}/settings`} aria-label={t.nav.settings} className="grid size-11 place-items-center rounded-xl text-muted hover:text-fg">
+              <Settings aria-hidden className="size-5" />
+            </Link>
+            <a href={`/${locale}/logout`} aria-label={t.nav.logout} className="grid size-11 place-items-center rounded-xl text-muted hover:text-fg">
+              <LogOut aria-hidden className="size-5 rtl:-scale-x-100" />
+            </a>
+          </div>
+        </header>
+
+        <main className="min-w-0 flex-1 px-4 pt-5 sm:px-6 lg:px-8 lg:pt-8">{children}</main>
+      </div>
+
+      {/* ───────── Mobile: floating dock, thumb-reachable, with the main action lifted in the middle ───────── */}
+      <nav aria-label="Main" className="glass fixed inset-x-4 bottom-4 z-30 grid h-[4.25rem] grid-cols-3 items-center px-2 lg:hidden" style={{ borderRadius: '1.75rem' }}>
+        <DockLink item={nav[0]} isActive={active(nav[0].href)} uid={uid} />
+        <Link
+          href={newHref}
+          aria-label={t.nav.newRepair}
+          aria-current={active(newHref) ? 'page' : undefined}
+          className="btn btn-primary mx-auto -mt-9 size-16 min-h-0 rounded-full p-0"
+          style={{ boxShadow: `0 0 0 6px var(--bg), var(--glow)` }}
+        >
+          <Plus aria-hidden className="size-8" strokeWidth={2.6} />
+        </Link>
+        <DockLink item={nav[1]} isActive={active(nav[1].href)} uid={uid} />
+      </nav>
+    </div>
+  );
+}
+
+function DockLink({ item, isActive, uid }: { item: { href: string; label: string; Icon: LucideIcon }; isActive: boolean; uid: string }) {
+  const { href, label, Icon } = item;
+  return (
+    <Link href={href} aria-current={isActive ? 'page' : undefined} className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-semibold ${isActive ? 'text-primary' : 'text-muted'}`}>
+      {isActive && <motion.span layoutId={`${uid}-dock`} className="absolute inset-x-2 inset-y-1 rounded-2xl bg-primary-soft" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+      <Icon aria-hidden className="relative size-6" strokeWidth={isActive ? 2.4 : 2} />
+      <span className="relative">{label}</span>
+    </Link>
+  );
+}

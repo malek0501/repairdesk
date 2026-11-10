@@ -1,0 +1,32 @@
+# Single public entrypoint. Set SITE_ADDRESS to your domain (e.g. app.example.com) and Caddy gets and renews
+# a Let's Encrypt certificate automatically. The default ":80" serves plain http (local / behind another TLS proxy).
+{
+	admin off
+}
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# Only the signed photo upload/download URLs are exposed from the API. Everything else the browser
+	# needs goes through the web app, so auth, tickets, etc. are NOT reachable directly from the internet.
+	@storage path /api/v1/storage/*
+	handle @storage {
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy api:3001
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+
+	log {
+		output stdout
+	}
+}

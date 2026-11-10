@@ -1,0 +1,38 @@
+import { Injectable } from '@nestjs/common';
+import { z } from 'zod';
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().default(3001),
+  DATABASE_URL: z.string().url(),
+  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
+  // 32 random bytes, hex encoded (64 chars). Encrypts device passcodes at the application level.
+  DATA_ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, 'DATA_ENCRYPTION_KEY must be 64 hex characters'),
+  // 'console' records messages in memory/logs and NEVER contacts customers. Use 'live' in production.
+  NOTIFY_DRIVER: z.enum(['console', 'live']).default('console'),
+  NOTIFICATIONS_WORKER_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  TWILIO_ACCOUNT_SID: z.string().optional(),
+  TWILIO_AUTH_TOKEN: z.string().optional(),
+  TWILIO_FROM: z.string().optional(),
+  WHATSAPP_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  // 'invite' = only people holding a valid single-use invitation code can create a shop (pilot phase).
+  REGISTRATION_MODE: z.enum(['open', 'invite']).default('open'),
+  STORAGE_LOCAL_DIR: z.string().default('./storage-data'),
+  // Base URL of the customer-facing web app; receipt QR codes point to <PUBLIC_WEB_URL>/t/<token>.
+  PUBLIC_WEB_URL: z.string().url().default('http://localhost:3000'),
+  ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  CORS_ORIGINS: z
+    .string()
+    .default('')
+    .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+/** Validated configuration. The app refuses to boot on invalid/missing env. */
+@Injectable()
+export class AppConfig {
+  readonly env: Env = envSchema.parse(process.env);
+}

@@ -1,0 +1,14 @@
+{
+  "name": "repairdesk-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Browser end-to-end tests. Standalone (not an npm workspace) so the Docker builds never need it.",
+  "scripts": {
+    "test": "node run.mjs",
+    "browsers": "playwright install chromium"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.0",
+    "sharp": "^0.35.5"
+  }
+}

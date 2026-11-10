@@ -1,0 +1,26 @@
+import { notFound, redirect } from 'next/navigation';
+import { AppShell } from '@/components/app-shell';
+import { api, ApiError, type Me } from '@/lib/api';
+import { getDict, isLocale } from '@/lib/i18n';
+import { hasSession } from '@/lib/session';
+
+export default async function AppLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  if (!isLocale(locale)) notFound();
+  if (!(await hasSession())) redirect(`/${locale}/login`);
+
+  let me: Me;
+  try {
+    me = await api<Me>('/auth/me');
+  } catch (err) {
+    // Expired/invalid session: the logout route clears cookies so we cannot loop back here.
+    if (err instanceof ApiError && err.status === 401) redirect(`/${locale}/logout`);
+    throw err;
+  }
+
+  return (
+    <AppShell locale={locale} t={getDict(locale)} shopName={me.shop.name} userName={me.user.name}>
+      {children}
+    </AppShell>
+  );
+}

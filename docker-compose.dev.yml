@@ -1,0 +1,8 @@
+# Local development overlay: publish Postgres so the API/web run on the host with `npm run dev`,
+# and create the disposable test database used by the integration tests.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres
+services:
+  postgres:
+    ports: ["5432:5432"]
+    volumes:
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro

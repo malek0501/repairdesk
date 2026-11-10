@@ -1,0 +1,177 @@
+import 'server-only';
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { getAccessToken } from './session';
+
+export const API_URL = process.env.API_URL ?? 'http://localhost:3001/api/v1';
+
+/** The browser's real IP, set by the reverse proxy. Without it every user would share the web container's IP. */
+async function clientIp(): Promise<Record<string, string>> {
+  const xff = (await headers()).get('x-forwarded-for');
+  return xff ? { 'X-Forwarded-For': xff } : {};
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, public body: { message?: string | string[]; errors?: Array<{ path: string; message: string }> } | null) {
+    super(typeof body?.message === 'string' ? body.message : `API error ${status}`);
+  }
+}
+
+/** Authenticated call from server components / server actions. Throws ApiError on non-2xx. */
+export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const token = await getAccessToken();
+  const res = await fetch(API_URL + path, {
+    method: init.method ?? 'GET',
+    headers: {
+      ...(await clientIp()),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    cache: 'no-store',
+  });
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => null);
+  // An expired/revoked session anywhere sends the user through /logout (clears cookies) to the login page.
+  if (res.status === 401) redirect('/logout');
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data as T;
+}
+
+/** Unauthenticated call (login / register / refresh). */
+export async function publicApi<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(API_URL + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(await clientIp()) },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data as T;
+}
+
+export interface Me {
+  user: { id: string; name: string; email: string; role: 'owner' | 'manager' | 'technician' | 'cashier' };
+  shop: { id: string; name: string; country: string; currency: string; locale: string; timezone: string };
+}
+
+export interface TicketCard {
+  id: string;
+  number: number;
+  status: string;
+  problem: string;
+  estimate_amount: number | null;
+  customer_name: string;
+  customer_phone: string;
+  brand: string;
+  model: string;
+  updated_at: string;
+  promised_at: string | null;
+}
+
+export interface Board {
+  columns: Record<string, { count: number; items: TicketCard[] }>;
+}
+
+export interface TicketEvent {
+  id: string;
+  type: string;
+  from_status: string | null;
+  to_status: string | null;
+  note: string | null;
+  actor_name: string | null;
+  created_at: string;
+}
+
+export interface TicketDetail extends TicketCard {
+  customer_id: string;
+  imei: string | null;
+  color: string | null;
+  has_passcode: boolean;
+  final_amount: number | null;
+  public_token: string;
+  assigned_to: string | null;
+  created_at: string;
+  events: TicketEvent[];
+}
+
+export interface PhotoItem {
+  id: string;
+  kind: string;
+  url: string;
+  size_bytes: number | null;
+  created_at: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  event: string;
+  status: string;
+  channel_used: string | null;
+  body: string;
+  last_error: string | null;
+  created_at: string;
+  sent_at: string | null;
+}
+
+export interface CustomerItem {
+  id: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  notes: string | null;
+  notify_opt_out: boolean;
+  created_at: string;
+}
+
+export interface PublicTicket {
+  number: number;
+  status: string;
+  brand: string;
+  model: string;
+  shop_name: string;
+  promised_at: string | null;
+  updated_at: string;
+}
+
+/** Authenticated raw fetch (PDF downloads). Redirects to /logout on 401. */
+export async function apiRaw(path: string): Promise<Response> {
+  const token = await getAccessToken();
+  const res = await fetch(API_URL + path, {
+    headers: { ...(await clientIp()), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    cache: 'no-store',
+  });
+  if (res.status === 401) redirect('/logout');
+  return res;
+}
+
+/** Public (no login) GET. Returns null when the resource does not exist. */
+export async function publicGet<T>(path: string): Promise<T | null> {
+  const res = await fetch(API_URL + path, { headers: await clientIp(), cache: 'no-store' });
+  if (res.status === 404 || res.status === 400) return null;
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+  return (await res.json()) as T;
+}
+
+export interface NotifSettings {
+  enabled: boolean;
+  channels: Array<'whatsapp' | 'sms'>;
+  dailyLimit: number;
+}
+
+export interface TemplateItem {
+  event: string;
+  locale: string;
+  body: string;
+  custom: boolean;
+}
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  email: string;
+  role: 'owner' | 'manager' | 'technician' | 'cashier';
+  status: 'active' | 'disabled';
+  created_at: string;
+}

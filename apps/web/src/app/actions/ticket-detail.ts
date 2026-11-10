@@ -1,0 +1,80 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { unstable_rethrow } from 'next/navigation';
+import { api, ApiError, type Me } from '@/lib/api';
+import { toMinorUnits } from '@/lib/countries';
+import { getDict, isLocale } from '@/lib/i18n';
+
+type PhotoSlot = { ok: true; uploadUrl: string } | { ok: false };
+
+/** Step 1 of a photo upload: reserve a slot and get a short-lived signed URL for the browser to PUT the image to. */
+export async function requestPhotoSlot(ticketId: string): Promise<PhotoSlot> {
+  try {
+    const slot = await api<{ uploadUrl: string }>(`/tickets/${encodeURIComponent(ticketId)}/photos`, { method: 'POST', body: { kind: 'intake' } });
+    return { ok: true, uploadUrl: slot.uploadUrl };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { ok: false };
+  }
+}
+
+/** Step 3: after the browser finished uploading, refresh the page data. */
+export async function refreshTicket(locale: string, ticketId: string) {
+  if (isLocale(locale)) revalidatePath(`/${locale}/tickets/${ticketId}`);
+}
+
+export type PasscodeResult = { ok: true; passcode: string } | { ok: false; reason: 'denied' | 'none' | 'error' };
+
+export async function revealPasscode(ticketId: string): Promise<PasscodeResult> {
+  try {
+    const r = await api<{ passcode: string }>(`/tickets/${encodeURIComponent(ticketId)}/passcode`);
+    return { ok: true, passcode: r.passcode };
+  } catch (err) {
+    unstable_rethrow(err);
+    if (err instanceof ApiError) {
+      if (err.status === 403) return { ok: false, reason: 'denied' };
+      if (err.status === 404) return { ok: false, reason: 'none' };
+    }
+    return { ok: false, reason: 'error' };
+  }
+}
+
+export interface PriceState {
+  ok?: boolean;
+  error?: string;
+  values?: { estimate: string; final: string };
+}
+
+export async function updatePriceAction(locale: string, ticketId: string, _prev: PriceState, form: FormData): Promise<PriceState> {
+  if (!isLocale(locale)) return {};
+  const t = getDict(locale).detail;
+  const estimateRaw = String(form.get('estimate') ?? '').trim();
+  const finalRaw = String(form.get('final') ?? '').trim();
+  const values = { estimate: estimateRaw, final: finalRaw };
+  try {
+    const me = await api<Me>('/auth/me');
+    const estimate = toMinorUnits(estimateRaw, me.shop.currency);
+    const final = toMinorUnits(finalRaw, me.shop.currency);
+    if (Number.isNaN(estimate) || Number.isNaN(final)) return { error: t.priceError, values };
+    await api(`/tickets/${encodeURIComponent(ticketId)}`, { method: 'PATCH', body: { estimateAmount: estimate, finalAmount: final } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: t.priceError, values };
+  }
+  revalidatePath(`/${locale}/tickets/${ticketId}`);
+  revalidatePath(`/${locale}/board`);
+  return { ok: true, values };
+}
+
+export async function setCustomerOptOut(locale: string, customerId: string, optOut: boolean): Promise<{ ok: boolean }> {
+  if (!isLocale(locale)) return { ok: false };
+  try {
+    await api(`/customers/${encodeURIComponent(customerId)}`, { method: 'PATCH', body: { notifyOptOut: optOut } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { ok: false };
+  }
+  revalidatePath(`/${locale}/customers/${customerId}`);
+  return { ok: true };
+}

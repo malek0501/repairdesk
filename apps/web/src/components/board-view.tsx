@@ -1,0 +1,299 @@
+'use client';
+
+import { TICKET_STATUSES } from '@repairdesk/shared';
+import { AlertCircle, ArrowRight, CheckCircle2, Clock, Phone, Plus, Wrench } from 'lucide-react';
+import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
+import Link from 'next/link';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { moveTicket } from '@/app/actions/tickets';
+import type { Board, TicketCard } from '@/lib/api';
+import { formatMoney } from '@/lib/countries';
+import { fill, type Dict, type Locale } from '@/lib/i18n';
+import { StatusBadge } from './status-badge';
+
+type Cols = Board['columns'];
+
+const COLUMNS = TICKET_STATUSES.filter((s) => s !== 'picked_up' && s !== 'cancelled');
+// The single most likely next step for each stage: one tap instead of a menu.
+const NEXT: Record<string, string> = {
+  received: 'diagnosed',
+  diagnosed: 'repairing',
+  awaiting_approval: 'repairing',
+  awaiting_parts: 'repairing',
+  repairing: 'ready',
+  ready: 'picked_up',
+};
+// How far along the repair is, for the card's progress strip.
+const PROGRESS: Record<string, number> = { received: 0, diagnosed: 1, awaiting_approval: 1, awaiting_parts: 2, repairing: 2, ready: 3 };
+
+/** Moves a card between columns in local state. Used for the instant (optimistic) update. */
+function applyMove(cols: Cols, ticket: TicketCard, to: string): Cols {
+  const from = ticket.status;
+  const out: Cols = { ...cols };
+  out[from] = { count: Math.max(0, (cols[from]?.count ?? 1) - 1), items: (cols[from]?.items ?? []).filter((i) => i.id !== ticket.id) };
+  if (COLUMNS.includes(to as (typeof COLUMNS)[number])) {
+    out[to] = { count: (cols[to]?.count ?? 0) + 1, items: [{ ...ticket, status: to, updated_at: new Date().toISOString() }, ...(cols[to]?.items ?? [])] };
+  }
+  return out;
+}
+
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('');
+
+function Progress({ status }: { status: string }) {
+  const at = PROGRESS[status] ?? 0;
+  return (
+    <div className="flex gap-1" aria-hidden>
+      {[0, 1, 2, 3].map((i) => (
+        <span key={i} className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: 'var(--surface-2)' }}>
+          <motion.span
+            className="block h-full rounded-full"
+            style={{ background: status === 'ready' ? 'linear-gradient(90deg,#34d399,#10b981)' : 'var(--grad)', originX: 0 }}
+            initial={false}
+            animate={{ scaleX: i <= at ? 1 : 0 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function TimeAgo({ iso, locale }: { iso: string; locale: Locale }) {
+  const [text, setText] = useState('');
+  useEffect(() => {
+    const diff = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
+    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'short' });
+    const abs = Math.abs(diff);
+    setText(abs < 60 ? rtf.format(diff, 'minute') : abs < 1440 ? rtf.format(Math.round(diff / 60), 'hour') : rtf.format(Math.round(diff / 1440), 'day'));
+  }, [iso, locale]);
+  return <time dateTime={iso} className="text-xs text-muted">{text}</time>;
+}
+
+function Card({ ticket, locale, t, currency, onAdvance }: { ticket: TicketCard; locale: Locale; t: Dict; currency: string; onAdvance: (t: TicketCard) => void }) {
+  const next = NEXT[ticket.status];
+  const ready = ticket.status === 'ready';
+  return (
+    <motion.li
+      layout="position"
+      layoutId={ticket.id}
+      initial={{ opacity: 0, y: 14, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.94, transition: { duration: 0.16 } }}
+      whileHover={{ y: -3 }}
+      className="glass group relative p-4"
+      style={{ borderRadius: '1.25rem' }}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums" style={{ background: 'var(--surface-2)' }}>#{ticket.number}</span>
+            <TimeAgo iso={ticket.updated_at} locale={locale} />
+          </div>
+          <Link href={`/${locale}/tickets/${ticket.id}`} className="font-display mt-2 block truncate text-[1.05rem] leading-snug font-semibold tracking-tight after:absolute after:inset-0 after:content-[''] hover:text-primary">
+            {ticket.brand} {ticket.model}
+          </Link>
+        </div>
+        {ticket.estimate_amount !== null && (
+          <p className="shrink-0 rounded-xl px-2.5 py-1 text-sm font-bold tabular-nums" style={{ background: 'var(--primary-soft)', color: 'var(--primary)' }}>
+            {formatMoney(ticket.estimate_amount, currency, locale)}
+          </p>
+        )}
+      </div>
+
+      <p className="mt-2 line-clamp-2 text-sm text-muted">{ticket.problem}</p>
+      <div className="mt-3"><Progress status={ticket.status} /></div>
+
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold" style={{ background: 'var(--surface-2)' }} aria-hidden>
+            {initials(ticket.customer_name)}
+          </span>
+          <span className="truncate text-sm font-semibold">{ticket.customer_name}</span>
+        </div>
+        <a
+          href={`tel:${ticket.customer_phone}`}
+          aria-label={`${ticket.customer_name} ${ticket.customer_phone}`}
+          className="relative z-10 grid size-11 shrink-0 place-items-center rounded-full text-primary transition-colors hover:bg-primary-soft"
+        >
+          <Phone aria-hidden className="size-[1.15rem]" />
+        </a>
+      </div>
+
+      {next && (
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.97 }}
+          onClick={() => onAdvance(ticket)}
+          className={`btn btn-sm relative z-10 mt-3 w-full ${ready ? '' : 'btn-primary'}`}
+          style={ready ? { background: 'linear-gradient(135deg,#10b981,#059669)', color: '#fff', boxShadow: '0 10px 24px -8px rgb(16 185 129 / .6)' } : undefined}
+        >
+          {t.actions[ticket.status]}
+          <ArrowRight aria-hidden className="size-4 rtl:rotate-180" />
+        </motion.button>
+      )}
+    </motion.li>
+  );
+}
+
+function EmptyColumn({ t }: { t: Dict }) {
+  return (
+    <div className="rounded-3xl border border-dashed p-7 text-center" style={{ borderColor: 'var(--border-strong)' }}>
+      <p className="font-semibold">{t.board.empty}</p>
+      <p className="mt-1 text-sm text-muted">{t.board.emptyHint}</p>
+    </div>
+  );
+}
+
+function Stat({ label, value, Icon, tone }: { label: string; value: number; Icon: typeof Wrench; tone: string }) {
+  return (
+    <div className="glass flex flex-col items-start gap-2.5 p-3.5 sm:flex-row sm:items-center sm:gap-3 sm:p-4" style={{ borderRadius: '1.25rem' }}>
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl sm:size-10" style={{ background: `var(--st-${tone}-bg)`, color: `var(--st-${tone}-fg)` }}>
+        <Icon aria-hidden className="size-5" />
+      </span>
+      <div className="min-w-0">
+        <motion.p key={value} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="font-display text-2xl leading-none font-semibold tabular-nums">{value}</motion.p>
+        <p className="mt-1 text-xs leading-tight font-medium text-muted">{label}</p>
+      </div>
+    </div>
+  );
+}
+
+export function BoardView({ board, locale, t, currency }: { board: Board; locale: Locale; t: Dict; currency: string }) {
+  const uid = useId();
+  const [cols, setCols] = useState<Cols>(board.columns);
+  const [toast, setToast] = useState<{ id: number; text: string; error?: boolean } | null>(null);
+
+  // Server data is the source of truth: whenever it refreshes, adopt it.
+  useEffect(() => setCols(board.columns), [board]);
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 2800);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  const count = (s: string) => cols[s]?.count ?? 0;
+  const total = COLUMNS.reduce((n, s) => n + count(s), 0);
+  const firstWithItems = COLUMNS.find((s) => count(s) > 0) ?? 'received';
+  const [selected, setSelected] = useState<string>(firstWithItems);
+
+  const stats = useMemo(
+    () => ({ open: total, ready: count('ready'), waiting: count('awaiting_approval') + count('awaiting_parts') }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cols],
+  );
+
+  const advance = useCallback(
+    async (ticket: TicketCard) => {
+      const to = NEXT[ticket.status];
+      if (!to) return;
+      const before = cols;
+      setCols(applyMove(before, ticket, to)); // instant: no waiting for the server
+      setToast({ id: Date.now(), text: `#${ticket.number} → ${t.status[to]}` });
+      const res = await moveTicket(locale, ticket.id, to);
+      if (!res.ok) {
+        setCols(before); // roll back and tell the user
+        setToast({ id: Date.now(), text: res.error ?? t.board.moveFailed, error: true });
+      }
+    },
+    [cols, locale, t],
+  );
+
+  if (total === 0) {
+    return (
+      <div className="glass mx-auto mt-4 max-w-lg p-9 text-center">
+        <motion.div
+          className="mx-auto grid size-20 place-items-center rounded-3xl text-white"
+          style={{ background: 'var(--grad)', boxShadow: 'var(--glow)' }}
+          animate={{ y: [0, -6, 0], rotate: [0, -3, 3, 0] }}
+          transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <Wrench aria-hidden className="size-9" />
+        </motion.div>
+        <h2 className="font-display mt-6 text-xl font-semibold tracking-tight">{t.board.allEmpty}</h2>
+        <p className="mx-auto mt-2 max-w-xs text-muted">{t.board.allEmptyHint}</p>
+        <Link href={`/${locale}/new`} className="btn btn-primary mt-7">
+          <Plus aria-hidden className="size-5" strokeWidth={2.6} /> {t.nav.newRepair}
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <LayoutGroup id={uid}>
+      <div className="mb-6 grid grid-cols-3 gap-2.5 sm:gap-4 lg:max-w-2xl">
+        <Stat label={t.board.stats.open} value={stats.open} Icon={Wrench} tone="repairing" />
+        <Stat label={t.board.stats.ready} value={stats.ready} Icon={CheckCircle2} tone="ready" />
+        <Stat label={t.board.stats.waiting} value={stats.waiting} Icon={Clock} tone="awaiting_approval" />
+      </div>
+
+      {/* Phones: pick a stage with big chips. Desktop: every column is visible at once. */}
+      <div role="tablist" aria-label={t.board.title} className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] lg:hidden">
+        {COLUMNS.map((s) => (
+          <button
+            key={s}
+            role="tab"
+            type="button"
+            aria-selected={selected === s}
+            onClick={() => setSelected(s)}
+            className="relative flex min-h-12 shrink-0 items-center gap-2 rounded-2xl px-3 text-sm font-semibold"
+          >
+            {selected === s && (
+              <motion.span layoutId={`${uid}-chip`} className="glass-solid absolute inset-0" style={{ borderRadius: '1rem', boxShadow: 'var(--sh-md)' }} transition={{ type: 'spring', stiffness: 500, damping: 38 }} />
+            )}
+            <span className="relative flex items-center gap-2">
+              <StatusBadge status={s} label={t.status[s]} />
+              <span className="tabular-nums">{count(s)}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="lg:flex lg:gap-5 lg:overflow-x-auto lg:pb-6">
+        {COLUMNS.map((s) => {
+          const col = cols[s] ?? { count: 0, items: [] };
+          return (
+            <section key={s} aria-label={t.status[s]} className={`${selected === s ? 'block' : 'hidden'} lg:block lg:w-80 lg:shrink-0`}>
+              <h2 className="mb-3 hidden items-center justify-between lg:flex">
+                <StatusBadge status={s} label={t.status[s]} />
+                <span className="rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums" style={{ background: 'var(--surface-2)' }}>{col.count}</span>
+              </h2>
+              {col.items.length === 0 ? (
+                <EmptyColumn t={t} />
+              ) : (
+                <ul className="space-y-3">
+                  <AnimatePresence initial={false}>
+                    {col.items.map((tk) => (
+                      <Card key={tk.id} ticket={tk} locale={locale} t={t} currency={currency} onAdvance={advance} />
+                    ))}
+                  </AnimatePresence>
+                  {col.count > col.items.length && (
+                    <li className="py-1 text-center text-sm text-muted">{fill(t.board.moreCount, { n: col.count - col.items.length })}</li>
+                  )}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+      </div>
+
+      {/* Confirmation toast, floats above the mobile dock */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-28 z-40 flex justify-center px-4 lg:bottom-8" aria-live="polite">
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              key={toast.id}
+              initial={{ opacity: 0, y: 24, scale: 0.92 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.96 }}
+              className="pointer-events-auto flex items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-semibold text-white shadow-2xl"
+              style={{ background: toast.error ? '#b91c1c' : '#0d1230', boxShadow: 'var(--sh-lg)' }}
+            >
+              {toast.error ? <AlertCircle aria-hidden className="size-5" /> : <CheckCircle2 aria-hidden className="size-5 text-emerald-400" />}
+              {toast.text}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </LayoutGroup>
+  );
+}

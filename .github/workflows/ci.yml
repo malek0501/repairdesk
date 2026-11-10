@@ -1,0 +1,172 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch/PR cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: this pipeline only reads the repository and uses no secrets.
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  # ───────────────────────────────────────────────────────────────────────────────────────────
+  # Fast feedback (~5 min): types, the 90+ API integration tests against a real Postgres,
+  # the production build of the web app, and a vulnerability check of production dependencies.
+  # ───────────────────────────────────────────────────────────────────────────────────────────
+  test:
+    name: Types, API tests, web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: repairdesk_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install (exactly what the lockfile says)
+        run: npm ci
+
+      - name: Type check (shared, API, web)
+        run: npm run typecheck
+
+      # Includes the multi-tenant isolation tests (Row Level Security), auth, RBAC, tickets,
+      # photos, notifications and staff management.
+      - name: API integration tests
+        run: npm test
+
+      - name: Build the web app
+        run: npm run build -w @repairdesk/web
+
+      # Fails the build on HIGH/CRITICAL advisories in anything that ships to production.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+  # ───────────────────────────────────────────────────────────────────────────────────────────
+  # The real thing (~12 min): build the Docker images, start the full stack behind Caddy exactly as in
+  # production, then drive it with a real browser (register, repairs, photos, PDFs, tracking page,
+  # settings, team, Arabic/RTL, mobile). This also proves the containers themselves work.
+  # ───────────────────────────────────────────────────────────────────────────────────────────
+  docker-e2e:
+    name: Docker stack + browser tests
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Throwaway environment (random secrets and a throwaway backup key, never reused)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq age
+          age-keygen -o "$RUNNER_TEMP/ci-identity.txt" 2> "$RUNNER_TEMP/ci-pub.txt"
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "APP_DB_PASSWORD=$(openssl rand -hex 24)"
+            echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)"
+            echo "DATA_ENCRYPTION_KEY=$(openssl rand -hex 32)"
+            echo "BACKUP_AGE_RECIPIENT=$(grep -o 'age1[a-z0-9]*' "$RUNNER_TEMP/ci-pub.txt" | head -1)"
+            echo "SITE_ADDRESS=:80"
+            echo "PUBLIC_WEB_URL=http://localhost:8080"
+            echo "COOKIE_SECURE=false"
+            echo "HTTP_PORT=8080"
+            echo "HTTPS_PORT=8443"
+            echo "AUTH_RATE_LIMIT_PER_MIN=10000"
+            echo "REGISTRATION_MODE=open"
+          } > .env
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Builds api + web through the compose file, caching layers between runs.
+      - name: Build images
+        uses: docker/bake-action@v6
+        with:
+          files: docker-compose.yml
+          load: true
+          set: |
+            *.cache-from=type=gha
+            *.cache-to=type=gha,mode=max
+
+      # `--wait` returns once every long-running service is healthy; migrations run first as a one-shot job.
+      - name: Start the stack
+        run: docker compose up -d --no-build --wait --wait-timeout 180
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Install browser tests
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Browser end-to-end tests
+        env:
+          E2E_BASE_URL: http://localhost:8080
+          E2E_OUT: ${{ github.workspace }}/e2e-out
+        run: npm test --prefix e2e
+
+      # A backup is only real if it restores: take one now, then restore it into a throw-away database and compare.
+      - name: Backup and restore drill
+        run: |
+          docker compose exec -T backup backup.sh
+          latest=$(docker compose exec -T backup sh -c 'ls -1t /backups/repairdesk-*.tar.age | head -1' | tr -d '\r')
+          docker compose run --rm --no-deps -v "$RUNNER_TEMP/ci-identity.txt:/keys/identity.txt:ro" \
+            --entrypoint restore-test.sh backup "$latest" /keys/identity.txt
+
+      # Pilot mode: flip the stack to invitation-only, mint a code with the operator CLI, and test the whole flow.
+      - name: Invitation-only registration
+        env:
+          E2E_BASE_URL: http://localhost:8080
+          E2E_OUT: ${{ github.workspace }}/e2e-out
+        run: |
+          sed -i 's/^REGISTRATION_MODE=.*/REGISTRATION_MODE=invite/' .env
+          docker compose up -d --no-build --force-recreate --wait api web
+          code=$(docker compose run --rm migrate node dist/cli/invites.js create --note ci | sed -n 's/^  code: //p')
+          test -n "$code"
+          E2E_INVITE_CODE="$code" npm test --prefix e2e -- invite
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: e2e-out
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Container logs (on failure)
+        if: failure()
+        run: docker compose logs --no-color --tail=300
+
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

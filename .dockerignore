@@ -1,0 +1,26 @@
+# Keep the build context small and never ship secrets or local state into an image.
+**/node_modules
+**/dist
+**/.next
+**/*.tsbuildinfo
+.git
+.gitignore
+.claude
+.vscode
+**/.env
+**/.env.*
+!**/.env.example
+*.log
+.api.log
+.web.log
+.web.err.log
+**/storage-data
+**/coverage
+README.md
+docker-compose*.yml
+Dockerfile*
+**/Dockerfile
+infra/*
+!infra/backup
+e2e
+.github
