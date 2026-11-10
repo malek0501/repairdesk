@@ -1,21 +1,12 @@
 import type { Metadata } from 'next';
 import { adminLogoutAction } from '@/app/actions/admin';
-import { InviteForm, RevokeButton } from '@/components/admin-forms';
+import { InviteForm } from '@/components/admin-forms';
+import { AuditList, InviteList } from '@/components/admin-lists';
 import { AdminShopList } from '@/components/admin-shop-list';
 import { adminApi, type AdminAuditRow, type AdminInvite, type AdminOverview } from '@/lib/admin';
 
 export const metadata: Metadata = { title: 'Console opérateur', robots: { index: false, follow: false } };
 
-const ACTION: Record<string, string> = {
-  'admin.login': 'Connexion',
-  'subscription.extended': 'Prolongation',
-  'subscription.suspended': 'Suspension',
-  'subscription.unsuspended': 'Réactivation',
-  'payment.recorded': 'Paiement enregistré',
-  'invite.created': 'Invitation créée',
-  'invite.revoked': 'Invitation révoquée',
-};
-const INVITE_STATUS: Record<string, string> = { unused: 'Valide', used: 'Utilisée', expired: 'Expirée / révoquée' };
 const tnd = (m: number) => `${(m / 1000).toFixed(3)} TND`;
 const fmt = new Intl.DateTimeFormat('fr-TN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Tunis' });
 const day = new Intl.DateTimeFormat('fr-TN', { dateStyle: 'medium', timeZone: 'Africa/Tunis' });
@@ -68,34 +59,12 @@ export default async function AdminPage() {
       <section className="glass p-5 sm:p-6" aria-labelledby="inv-h">
         <h2 id="inv-h" className="font-display mb-4 text-xl font-semibold">Invitations</h2>
         <InviteForm />
-        <ul className="mt-6 max-h-72 divide-y overflow-y-auto pe-2" tabIndex={0} aria-label="Invitations" style={{ borderColor: 'var(--border)' }}>
-          {invites.map((i) => (
-            <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-              <span className="min-w-0">
-                <span className="font-semibold">{i.note || '—'}</span>{' '}
-                <span className="text-muted">· expire le {day.format(new Date(i.expiresAt))}{i.shop ? ` · utilisée par ${i.shop}` : ''}</span>
-              </span>
-              <span className="flex items-center gap-3">
-                <span className="font-semibold">{INVITE_STATUS[i.status]}</span>
-                {i.status === 'unused' && <RevokeButton id={i.id} />}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div className="mt-6"><InviteList invites={invites} /></div>
       </section>
 
       <section className="glass p-5 sm:p-6" aria-labelledby="audit-h">
         <h2 id="audit-h" className="font-display mb-4 text-xl font-semibold">Journal d’audit</h2>
-        <ul className="max-h-80 divide-y overflow-y-auto pe-2 text-sm" tabIndex={0} aria-label="Journal d’audit" style={{ borderColor: 'var(--border)' }}>
-          {audit.map((a) => (
-            <li key={a.id} className="flex flex-wrap gap-x-3 gap-y-1 py-2">
-              <span className="text-muted" dir="ltr">{fmt.format(new Date(a.at))}</span>
-              <span className="font-semibold">{ACTION[a.action] ?? a.action}</span>
-              {a.shop && <span>{a.shop}</span>}
-              <span className="text-muted">par {a.admin ?? '?'}</span>
-            </li>
-          ))}
-        </ul>
+        <AuditList rows={audit} />
       </section>
     </main>
   );

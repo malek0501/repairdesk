@@ -82,7 +82,7 @@ const row = op.p.locator('li', { hasText: shopName });
 await row.waitFor({ timeout: 10000 });
 check((await row.textContent()).includes('Essai'), 'operator sees the shop in trial');
 // The list is searchable and scrolls: typing narrows it down, nonsense shows an empty state.
-const search = op.p.locator('input[type=search]');
+const search = op.p.locator('input[aria-label="Rechercher une boutique"]');
 await search.fill('zzzz-aucun');
 await op.p.waitForSelector('text=Aucun résultat');
 await search.fill(shopName.toLowerCase());
