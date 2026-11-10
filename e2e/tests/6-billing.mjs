@@ -81,6 +81,13 @@ await op.p.reload();
 const row = op.p.locator('li', { hasText: shopName });
 await row.waitFor({ timeout: 10000 });
 check((await row.textContent()).includes('Essai'), 'operator sees the shop in trial');
+// The list is searchable and scrolls: typing narrows it down, nonsense shows an empty state.
+const search = op.p.locator('input[type=search]');
+await search.fill('zzzz-aucun');
+await op.p.waitForSelector('text=Aucun résultat');
+await search.fill(shopName.toLowerCase());
+await op.p.waitForSelector('text=1 sur');
+check((await op.p.locator('ul[aria-label="Liste des boutiques"] > li').count()) === 1, 'search narrows the list to one shop');
 await row.locator('summary').click();
 await row.locator('button:has-text("Enregistrer et créer la facture")').click();
 await row.locator('[role=status]:has-text("Enregistré")').waitFor({ timeout: 10000 });

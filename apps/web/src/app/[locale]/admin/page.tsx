@@ -1,17 +1,11 @@
 import type { Metadata } from 'next';
 import { adminLogoutAction } from '@/app/actions/admin';
-import { InviteForm, RevokeButton, ShopActions } from '@/components/admin-forms';
+import { InviteForm, RevokeButton } from '@/components/admin-forms';
+import { AdminShopList } from '@/components/admin-shop-list';
 import { adminApi, type AdminAuditRow, type AdminInvite, type AdminOverview } from '@/lib/admin';
 
 export const metadata: Metadata = { title: 'Console opérateur', robots: { index: false, follow: false } };
 
-const STATE: Record<string, { label: string; color: string }> = {
-  trial: { label: 'Essai', color: '#1c3fc4' },
-  active: { label: 'Actif', color: 'var(--success)' },
-  past_due: { label: 'Paiement en retard', color: '#b45309' },
-  read_only: { label: 'Lecture seule', color: 'var(--danger)' },
-  suspended: { label: 'Suspendu', color: 'var(--danger)' },
-};
 const ACTION: Record<string, string> = {
   'admin.login': 'Connexion',
   'subscription.extended': 'Prolongation',
@@ -68,46 +62,13 @@ export default async function AdminPage() {
         <p className="mb-4 text-sm text-muted">
           Informations de la boutique uniquement : jamais les clients, réparations, appareils ou messages. Délai de grâce : {o.graceDays} jours.
         </p>
-        <ul className="divide-y" style={{ borderColor: 'var(--border)' }}>
-          {o.shops.length === 0 && <li className="py-4 text-muted">Aucune boutique pour l’instant. Créez une invitation ci-dessous.</li>}
-          {o.shops.map((s) => {
-            const st = STATE[s.access.state];
-            return (
-              <li key={s.id} className="py-3">
-                <details>
-                  <summary className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold">
-                        {s.name} <span className="font-normal text-muted">· {s.country}</span>
-                      </span>
-                      <span className="block truncate text-sm text-muted">
-                        {s.ownerName} · <span dir="ltr">{s.ownerEmail}</span>
-                      </span>
-                    </span>
-                    <span className="text-sm font-bold" style={{ color: st.color }}>{st.label}</span>
-                    <span className="text-sm text-muted" dir="ltr">
-                      {day.format(new Date(s.access.periodEnd))} ({s.access.daysLeft} j)
-                    </span>
-                    <span className="text-sm text-muted">{s.tickets30d} réparations / 30 j · {s.users} compte(s)</span>
-                  </summary>
-                  {s.suspendedReason && <p className="mt-2 text-sm" style={{ color: 'var(--danger)' }}>Suspendu : {s.suspendedReason}</p>}
-                  <p className="mt-2 text-sm text-muted">
-                    Inscrite le {day.format(new Date(s.createdAt))}
-                    {s.lastActivity ? ` · dernière activité ${fmt.format(new Date(s.lastActivity))}` : ' · aucune activité'}
-                    {s.planCode ? ` · formule ${s.planCode}` : ''}
-                  </p>
-                  <ShopActions shopId={s.id} suspended={s.access.state === 'suspended'} plans={o.plans} />
-                </details>
-              </li>
-            );
-          })}
-        </ul>
+        <AdminShopList shops={o.shops} plans={o.plans} />
       </section>
 
       <section className="glass p-5 sm:p-6" aria-labelledby="inv-h">
         <h2 id="inv-h" className="font-display mb-4 text-xl font-semibold">Invitations</h2>
         <InviteForm />
-        <ul className="mt-6 divide-y" style={{ borderColor: 'var(--border)' }}>
+        <ul className="mt-6 max-h-72 divide-y overflow-y-auto pe-2" tabIndex={0} aria-label="Invitations" style={{ borderColor: 'var(--border)' }}>
           {invites.map((i) => (
             <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <span className="min-w-0">
@@ -125,7 +86,7 @@ export default async function AdminPage() {
 
       <section className="glass p-5 sm:p-6" aria-labelledby="audit-h">
         <h2 id="audit-h" className="font-display mb-4 text-xl font-semibold">Journal d’audit</h2>
-        <ul className="divide-y text-sm" style={{ borderColor: 'var(--border)' }}>
+        <ul className="max-h-80 divide-y overflow-y-auto pe-2 text-sm" tabIndex={0} aria-label="Journal d’audit" style={{ borderColor: 'var(--border)' }}>
           {audit.map((a) => (
             <li key={a.id} className="flex flex-wrap gap-x-3 gap-y-1 py-2">
               <span className="text-muted" dir="ltr">{fmt.format(new Date(a.at))}</span>
