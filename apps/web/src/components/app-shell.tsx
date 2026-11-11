@@ -1,6 +1,6 @@
 'use client';
 
-import { CreditCard, LayoutGrid, LogOut, Plus, Settings, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react';
+import { BarChart3, CreditCard, History, LayoutGrid, LogOut, Plus, Settings, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -15,6 +15,8 @@ interface Props {
   shopName: string;
   userName: string;
   isOwner: boolean;
+  /** Owner or manager: may see the team performance page. */
+  canReports: boolean;
   subscription: Subscription;
   children: React.ReactNode;
 }
@@ -35,14 +37,16 @@ function Avatar({ name, size = 'size-10' }: { name: string; size?: string }) {
   );
 }
 
-export function AppShell({ locale, t, shopName, userName, isOwner, subscription, children }: Props) {
+export function AppShell({ locale, t, shopName, userName, isOwner, canReports, subscription, children }: Props) {
   const pathname = usePathname();
   const uid = useId();
   const active = (href: string) => pathname === href || pathname.startsWith(href + '/');
 
   const nav: Array<{ href: string; label: string; Icon: LucideIcon }> = [
     { href: `/${locale}/board`, label: t.nav.board, Icon: LayoutGrid },
+    { href: `/${locale}/history`, label: t.nav.history, Icon: History },
     { href: `/${locale}/customers`, label: t.nav.customers, Icon: Users },
+    ...(canReports ? [{ href: `/${locale}/performance`, label: t.nav.performance, Icon: BarChart3 }] : []),
     { href: `/${locale}/settings`, label: t.nav.settings, Icon: Settings },
     ...(isOwner ? [{ href: `/${locale}/billing`, label: t.billing.nav, Icon: CreditCard }] : []),
   ];
@@ -127,8 +131,9 @@ export function AppShell({ locale, t, shopName, userName, isOwner, subscription,
       </div>
 
       {/* ───────── Mobile: floating dock, thumb-reachable, with the main action lifted in the middle ───────── */}
-      <nav aria-label="Main" className="glass fixed inset-x-4 bottom-4 z-30 grid h-[4.25rem] grid-cols-3 items-center px-2 lg:hidden" style={{ borderRadius: '1.75rem' }}>
+      <nav aria-label="Main" className="glass fixed inset-x-4 bottom-4 z-30 grid h-[4.25rem] grid-cols-5 items-center px-1 lg:hidden" style={{ borderRadius: '1.75rem' }}>
         <DockLink item={nav[0]} isActive={active(nav[0].href)} uid={uid} />
+        <DockLink item={nav[1]} isActive={active(nav[1].href)} uid={uid} />
         <Link
           href={newHref}
           aria-label={t.nav.newRepair}
@@ -138,7 +143,8 @@ export function AppShell({ locale, t, shopName, userName, isOwner, subscription,
         >
           <Plus aria-hidden className="size-8" strokeWidth={2.6} />
         </Link>
-        <DockLink item={nav[1]} isActive={active(nav[1].href)} uid={uid} />
+        <DockLink item={nav[2]} isActive={active(nav[2].href)} uid={uid} />
+        <DockLink item={nav[3]} isActive={active(nav[3].href)} uid={uid} />
       </nav>
     </div>
   );
@@ -147,7 +153,7 @@ export function AppShell({ locale, t, shopName, userName, isOwner, subscription,
 function DockLink({ item, isActive, uid }: { item: { href: string; label: string; Icon: LucideIcon }; isActive: boolean; uid: string }) {
   const { href, label, Icon } = item;
   return (
-    <Link href={href} aria-current={isActive ? 'page' : undefined} className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-semibold ${isActive ? 'text-primary' : 'text-muted'}`}>
+    <Link href={href} aria-current={isActive ? 'page' : undefined} className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[0.7rem] font-semibold ${isActive ? 'text-primary' : 'text-muted'}`}>
       {isActive && <motion.span layoutId={`${uid}-dock`} className="absolute inset-x-2 inset-y-1 rounded-2xl bg-primary-soft" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
       <Icon aria-hidden className="relative size-6" strokeWidth={isActive ? 2.4 : 2} />
       <span className="relative">{label}</span>

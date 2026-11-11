@@ -1,10 +1,10 @@
 'use client';
 
-import { TICKET_STATUSES } from '@repairdesk/shared';
+import { canTransition, TICKET_STATUSES, type TicketStatus } from '@repairdesk/shared';
 import { AlertCircle, ArrowRight, CheckCircle2, Clock, Phone, Plus, Search, Wrench } from 'lucide-react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { moveTicket } from '@/app/actions/tickets';
 import type { Board, TicketCard } from '@/lib/api';
 import { formatMoney } from '@/lib/countries';
@@ -76,18 +76,40 @@ const QUOTE_TONE: Record<string, React.CSSProperties> = {
   expired: { background: 'var(--surface-2)', color: 'var(--muted)' },
 };
 
-function Card({ ticket, locale, t, currency, onAdvance }: { ticket: TicketCard; locale: Locale; t: Dict; currency: string; onAdvance: (t: TicketCard) => void }) {
+function Card({ ticket, locale, t, currency, onAdvance, onDragging }: { ticket: TicketCard; locale: Locale; t: Dict; currency: string; onAdvance: (t: TicketCard) => void; onDragging: (t: TicketCard | null) => void }) {
   const next = NEXT[ticket.status];
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const start = (e: DragEvent) => {
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', ticket.id); // Firefox only starts a drag when some data is set
+      }
+      // Next tick: the browser takes its drag picture first, then the other columns light up
+      setTimeout(() => onDragging(ticket), 0);
+    };
+    const end = () => onDragging(null);
+    el.setAttribute('draggable', 'true');
+    el.addEventListener('dragstart', start);
+    el.addEventListener('dragend', end);
+    return () => {
+      el.removeEventListener('dragstart', start);
+      el.removeEventListener('dragend', end);
+    };
+  }, [ticket, onDragging]);
   const ready = ticket.status === 'ready';
   return (
     <motion.li
+      ref={ref}
       layout="position"
       layoutId={ticket.id}
       initial={{ opacity: 0, y: 14, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.94, transition: { duration: 0.16 } }}
       whileHover={{ y: -3 }}
-      className="glass group relative p-4"
+      className="glass group relative p-4 lg:cursor-grab lg:active:cursor-grabbing"
       style={{ borderRadius: '1.25rem' }}
     >
       <div className="flex items-start justify-between gap-3">
@@ -96,7 +118,7 @@ function Card({ ticket, locale, t, currency, onAdvance }: { ticket: TicketCard; 
             <span className="rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums" style={{ background: 'var(--surface-2)' }}>#{ticket.number}</span>
             <TimeAgo iso={ticket.updated_at} locale={locale} />
           </div>
-          <Link href={`/${locale}/tickets/${ticket.id}`} className="font-display mt-2 block truncate text-[1.05rem] leading-snug font-semibold tracking-tight after:absolute after:inset-0 after:content-[''] hover:text-primary">
+          <Link href={`/${locale}/tickets/${ticket.id}`} draggable={false} className="font-display mt-2 block truncate text-[1.05rem] leading-snug font-semibold tracking-tight after:absolute after:inset-0 after:content-[''] hover:text-primary">
             {ticket.brand} {ticket.model}
           </Link>
         </div>
@@ -122,6 +144,7 @@ function Card({ ticket, locale, t, currency, onAdvance }: { ticket: TicketCard; 
         </div>
         <a
           href={`tel:${ticket.customer_phone}`}
+          draggable={false}
           aria-label={`${ticket.customer_name} ${ticket.customer_phone}`}
           className="relative z-10 grid size-11 shrink-0 place-items-center rounded-full text-primary transition-colors hover:bg-primary-soft"
         >
@@ -202,10 +225,12 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
     [cols],
   );
 
-  const advance = useCallback(
-    async (ticket: TicketCard) => {
-      const to = NEXT[ticket.status];
-      if (!to) return;
+  const [dragging, setDragging] = useState<TicketCard | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const canDrop = useCallback((to: string) => dragging !== null && dragging.status !== to && canTransition(dragging.status as TicketStatus, to as TicketStatus), [dragging]);
+
+  const moveTo = useCallback(
+    async (ticket: TicketCard, to: string) => {
       const before = cols;
       setCols(applyMove(before, ticket, to)); // instant: no waiting for the server
       setToast({ id: Date.now(), text: `#${ticket.number} → ${t.status[to]}` });
@@ -217,6 +242,7 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
     },
     [cols, locale, t],
   );
+  const advance = useCallback((ticket: TicketCard) => (NEXT[ticket.status] ? moveTo(ticket, NEXT[ticket.status]) : undefined), [moveTo]);
 
   if (total === 0) {
     return (
@@ -257,6 +283,7 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
           className="input ps-11"
         />
       </div>
+      <p className="mb-4 hidden text-xs text-muted lg:block">{t.board.dragHint}</p>
       {searching && hits === 0 && <p className="mb-4 text-sm font-medium text-muted" aria-live="polite">{fill(t.board.noMatch, { q })}</p>}
 
       {/* Phones: pick a stage with big chips. Desktop: every column is visible at once. */}
@@ -286,7 +313,30 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
           const raw = cols[s] ?? { count: 0, items: [] };
           const col = searching ? { count: raw.items.filter(matches).length, items: raw.items.filter(matches) } : raw;
           return (
-            <section key={s} aria-label={t.status[s]} className={`${selected === s ? 'block' : 'hidden'} lg:block lg:w-80 lg:shrink-0`}>
+            <section
+              key={s}
+              aria-label={t.status[s]}
+              onDragOver={(e) => {
+                if (!canDrop(s)) return;
+                e.preventDefault(); // this is what allows a drop here
+                e.dataTransfer.dropEffect = 'move';
+                if (over !== s) setOver(s);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((cur) => (cur === s ? null : cur));
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const card = dragging;
+                setDragging(null);
+                setOver(null);
+                if (card && canDrop(s)) void moveTo(card, s);
+              }}
+              className={`${selected === s ? 'block' : 'hidden'} rounded-3xl transition-[opacity,box-shadow,background-color] duration-200 lg:block lg:w-80 lg:shrink-0 ${
+                dragging ? (canDrop(s) ? 'lg:min-h-64 lg:p-2 lg:-m-2' : 'lg:opacity-40') : ''
+              }`}
+              style={dragging && canDrop(s) ? { background: over === s ? 'var(--primary-soft)' : 'transparent', boxShadow: `0 0 0 2px ${over === s ? 'var(--primary)' : 'var(--border-strong)'} inset` } : undefined}
+            >
               <h2 className="mb-3 hidden items-center justify-between lg:flex">
                 <StatusBadge status={s} label={t.status[s]} />
                 <span className="rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums" style={{ background: 'var(--surface-2)' }}>{col.count}</span>
@@ -297,13 +347,16 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
                 <ul className="space-y-3">
                   <AnimatePresence initial={false}>
                     {col.items.map((tk) => (
-                      <Card key={tk.id} ticket={tk} locale={locale} t={t} currency={currency} onAdvance={advance} />
+                      <Card key={tk.id} ticket={tk} locale={locale} t={t} currency={currency} onAdvance={advance} onDragging={setDragging} />
                     ))}
                   </AnimatePresence>
                   {col.count > col.items.length && (
                     <li className="py-1 text-center text-sm text-muted">{fill(t.board.moreCount, { n: col.count - col.items.length })}</li>
                   )}
                 </ul>
+              )}
+              {dragging && canDrop(s) && (
+                <p className="mt-3 hidden rounded-2xl border border-dashed py-4 text-center text-sm font-semibold text-primary lg:block" style={{ borderColor: 'var(--primary)' }}>{t.board.dropHere}</p>
               )}
             </section>
           );

@@ -171,13 +171,31 @@ export const PHOTO_KINDS = ['intake', 'before', 'after', 'other'] as const;
 export const createPhotoSchema = z.object({ kind: z.enum(PHOTO_KINDS).default('intake') });
 export type CreatePhotoInput = z.infer<typeof createPhotoSchema>;
 
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+
 export const ticketListQuerySchema = z.object({
   status: z.enum(TICKET_STATUSES).optional(),
+  /** open = still being handled, closed = picked up or cancelled (the history). */
+  scope: z.enum(['all', 'open', 'closed']).default('all'),
   customerId: z.string().uuid().optional(),
+  /** Free text: repair number, brand, model, IMEI, customer name or phone. */
+  q: z.string().trim().max(100).optional(),
+  /** Day the device was dropped off, in the shop's time zone (inclusive). */
+  from: isoDay.optional(),
+  to: isoDay.optional(),
   cursor: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 export type TicketListQuery = z.infer<typeof ticketListQuerySchema>;
+
+/** Technician performance report: days in the shop's time zone, inclusive. Default = the last 30 days. */
+export const performanceQuerySchema = z.object({
+  from: isoDay.optional(),
+  to: isoDay.optional(),
+  /** Shortcut for "the last N days up to `to`" (used when `from` is not given). */
+  days: z.coerce.number().int().min(1).max(366).optional(),
+});
+export type PerformanceQuery = z.infer<typeof performanceQuerySchema>;
 
 export const listQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),

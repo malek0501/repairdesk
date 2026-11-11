@@ -124,6 +124,29 @@ export class TicketsService {
         params.push(val);
         where.push(col.endsWith('<') ? `${col} $${params.length}` : `${col} = $${params.length}`);
       }
+      if (q.scope !== 'all') {
+        params.push(CLOSED);
+        where.push(q.scope === 'closed' ? `t.status = ANY($${params.length})` : `NOT (t.status = ANY($${params.length}))`);
+      }
+      if (q.q) {
+        const text = q.q.replace(/^#/, '').trim();
+        // "#12" or a short number ("12") means repair number 12 only: matching it inside phone numbers would bury the answer.
+        if (/^[0-9]{1,9}$/.test(text) && (q.q.startsWith('#') || text.length <= 5)) {
+          params.push(Number(text));
+          where.push(`t.number = $${params.length}`);
+        } else {
+          const like = '%' + text.replace(/[\\%_]/g, (ch) => '\\' + ch) + '%'; // % and _ are plain characters here
+          params.push(like);
+          const ilike = `$${params.length}`;
+          where.push(`(d.brand ILIKE ${ilike} OR d.model ILIKE ${ilike} OR d.imei ILIKE ${ilike} OR c.name ILIKE ${ilike} OR c.phone ILIKE ${ilike} OR (d.brand || ' ' || d.model) ILIKE ${ilike})`);
+        }
+      }
+      // Dates are the shop's calendar days (a repair dropped off at 23:30 local time belongs to that day)
+      for (const [day, op] of [[q.from, '>='], [q.to, '<=']] as const) {
+        if (!day) continue;
+        params.push(day);
+        where.push(`(t.created_at AT TIME ZONE (SELECT timezone FROM shops LIMIT 1))::date ${op} $${params.length}::date`);
+      }
       params.push(q.limit + 1);
       const { rows } = await c.query(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY t.id DESC LIMIT $${params.length}`, params);
       const hasMore = rows.length > q.limit;

@@ -250,3 +250,20 @@ export interface StaffMember {
   status: 'active' | 'disabled';
   created_at: string;
 }
+
+/** One row of the repair history (the list endpoint returns more fields than the board cards). */
+export interface HistoryItem extends TicketCard {
+  final_amount: number | null;
+  created_at: string;
+}
+export interface HistoryPage {
+  items: HistoryItem[];
+  nextCursor: string | null;
+}
+
+export interface PerformanceReport {
+  from: string;
+  to: string;
+  people: Array<{ id: string; name: string; role: string; active: boolean; completed: number; diagnosed: number; avgHours: number | null; revenue: number }>;
+  totals: { completed: number; diagnosed: number; revenue: number; avgHours: number | null };
+}

@@ -154,6 +154,14 @@ Printed in the SHOP's language (fr / ar / en) with an embedded Arabic + Latin fo
   whether new shops start with automatic messages on; keep it `false` until a real SMS/WhatsApp provider is connected, so
   nothing shows "sent" when it was not. Planned next: official per-shop WhatsApp Cloud API (each shop with its own credentials).
 
+- Board: cards can be dragged to another column (desktop; only moves the workflow allows are accepted) or moved with the card button (phones).
+  The search box filters the cards, accents ignored.
+- History (`/history`): every repair, finished and cancelled ones included, in a scrolling list that loads more as you scroll. Search by number (`#12` or `12`),
+  brand, model, IMEI, customer name or phone; filter by in progress / finished, and by drop-off date (shop time zone). Filters live in the URL.
+- Team performance (`/performance`, owner and manager only, `reports:read`): per person, repairs finished, diagnoses, average time from drop-off to "Ready" and value
+  (final price, else the quote). A repair is credited to whoever moved it to "Ready" (the last time, if it came back to the bench), so no extra data entry is needed.
+  Periods: 7/30/90 days or custom dates. Limitation: work is credited to who pressed the button; there is no separate "assigned technician" field in the screens yet.
+
 ## Known limitations
 - Settings: shop name/country/currency are read-only. A disabled member or a changed role takes full effect within the access-token lifetime (15 min), because tokens are stateless.
 - WhatsApp free-text only works inside the 24h window; production needs Meta-approved template messages. Live Twilio/WhatsApp
