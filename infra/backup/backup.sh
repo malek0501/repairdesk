@@ -49,11 +49,13 @@ tar -tf "$work/storage.tar" > /dev/null
 storage_files="$(tar -tf "$work/storage.tar" | grep -c '\.jpg$' || true)"
 
 # 3) manifest: what a correct restore must reproduce (checked by restore-test.sh)
-IFS='|' read -r shops customers tickets photos migrations < <(psql -tA -F'|' -c "
+IFS='|' read -r shops customers tickets photos migrations rls_tables < <(psql -tA -F'|' -c "
   select (select count(*) from shops), (select count(*) from customers), (select count(*) from tickets),
-         (select count(*) from ticket_photos where status = 'uploaded'), (select count(*) from schema_migrations)")
-printf '{"created_at":"%s","shops":%s,"customers":%s,"tickets":%s,"photos":%s,"storage_files":%s,"migrations":%s}\n' \
-  "$stamp" "$shops" "$customers" "$tickets" "$photos" "$storage_files" "$migrations" > "$work/manifest.json"
+         (select count(*) from ticket_photos where status = 'uploaded'), (select count(*) from schema_migrations),
+         (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'public' and c.relkind = 'r' and c.relrowsecurity)")
+printf '{"created_at":"%s","shops":%s,"customers":%s,"tickets":%s,"photos":%s,"storage_files":%s,"migrations":%s,"rls_tables":%s}\n' \
+  "$stamp" "$shops" "$customers" "$tickets" "$photos" "$storage_files" "$migrations" "$rls_tables" > "$work/manifest.json"
 (cd "$work" && sha256sum db.dump storage.tar manifest.json > SHA256SUMS)
 
 # 4) one encrypted archive (written under a temp name, renamed only when complete)

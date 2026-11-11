@@ -44,9 +44,18 @@ check photos         "$(j photos)"         "$(q "select count(*) from ticket_pho
 check migrations     "$(j migrations)"     "$(q 'select count(*) from schema_migrations')"
 check storage_files  "$(j storage_files)"  "$(tar -tf "$work/storage.tar" | grep -c '\.jpg$' || true)"
 
-# Security properties must survive a restore: row level security still on, tenant policies still there.
-check rls_tables     "$(q "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relrowsecurity")" \
-                     "$(q "select count(*) from pg_policies where schemaname='public' and policyname='tenant_isolation'")"
+# Security properties must survive a restore: row level security switched on for the same tables as in production,
+# and every one of those tables still has its policies (whatever their name: tenant_isolation, tenant_read...).
+# A table with RLS on but no policy would look empty to the app, so that is a failure too.
+restored_rls="$(q "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and c.relrowsecurity")"
+if [[ -n "$(j rls_tables)" ]]; then
+  check rls_tables "$(j rls_tables)" "$restored_rls"
+else
+  log "SKIP  rls_tables: backup made before this check existed (restored $restored_rls)"
+fi
+check rls_tables_without_policy 0 "$(q "select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+  where n.nspname='public' and c.relkind='r' and c.relrowsecurity
+    and not exists (select 1 from pg_policies p where p.schemaname='public' and p.tablename=c.relname)")"
 
 if (( fail )); then log "RESTORE DRILL FAILED"; exit 1; fi
 log "RESTORE DRILL PASSED: the backup is restorable and complete"

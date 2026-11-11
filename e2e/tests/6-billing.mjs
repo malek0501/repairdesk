@@ -81,7 +81,7 @@ log('3. the shop registers with the invitation and is on a free trial OK');
 
 // 4. The operator sees it and records a cash payment
 await op.p.reload();
-const row = op.p.locator('li', { hasText: shopName });
+const row = op.p.locator('ul[aria-label="Liste des boutiques"] > li', { hasText: shopName }); // not the invitation list, which also names the shop
 await row.waitFor({ timeout: 10000 });
 check((await row.textContent()).includes('Essai'), 'operator sees the shop in trial');
 // The list is searchable and scrolls: typing narrows it down, nonsense shows an empty state.
