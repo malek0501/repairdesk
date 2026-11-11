@@ -87,10 +87,10 @@ log('   restore default OK');
 
 // team
 await p.fill('#s-name', 'Youssef Technicien'); await p.fill('#s-email', tech); await p.fill('#s-pass', PASS);
-await p.click('label:has-text("Technicien")'); await p.click('button:has-text("Ajouter le membre")');
+await p.click("label:has(input[name=role][value=technician])"); await p.click('button:has-text("Ajouter le membre")');
 await p.waitForSelector('text=Membre ajouté'); await p.waitForSelector(`text=${tech}`);
 await p.fill('#s-name', 'Nadia Responsable'); await p.fill('#s-email', mgr); await p.fill('#s-pass', PASS);
-await p.click('label:has-text("Responsable")'); await p.click('button:has-text("Ajouter le membre")');
+await p.click("label:has(input[name=role][value=manager])"); await p.click('button:has-text("Ajouter le membre")');
 await p.waitForSelector(`text=${mgr}`);
 log('4. team members added and listed OK');
 await p.fill('#s-name', 'Doublon'); await p.fill('#s-email', tech); await p.fill('#s-pass', PASS);

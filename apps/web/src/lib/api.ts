@@ -114,6 +114,7 @@ export interface TicketCard {
   updated_at: string;
   promised_at: string | null;
   quote_status: 'pending' | 'accepted' | 'declined' | 'withdrawn' | 'expired' | null;
+  assigned_name: string | null;
 }
 
 export interface Board {
@@ -266,4 +267,10 @@ export interface PerformanceReport {
   to: string;
   people: Array<{ id: string; name: string; role: string; active: boolean; completed: number; diagnosed: number; avgHours: number | null; revenue: number }>;
   totals: { completed: number; diagnosed: number; revenue: number; avgHours: number | null };
+}
+
+export interface Assignee {
+  id: string;
+  name: string;
+  role: string;
 }

@@ -120,3 +120,15 @@ export async function changePasswordAction(locale: string, _prev: SettingsState,
   }
   return { ok: true };
 }
+
+export async function saveAssignmentSettings(locale: string, _prev: SettingsState, form: FormData): Promise<SettingsState> {
+  if (!isLocale(locale)) return {};
+  try {
+    await api('/tickets/assignment-settings', { method: 'PUT', body: { autoCreator: form.get('autoCreator') === 'on' } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: getDict(locale).settings.assignment.error };
+  }
+  revalidatePath(`/${locale}/settings`);
+  return { ok: true };
+}

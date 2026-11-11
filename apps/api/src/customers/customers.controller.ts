@@ -29,7 +29,7 @@ export class CustomersController {
     return this.customers.get(user, id);
   }
 
-  @RequirePermissions('customers:write')
+  @RequirePermissions('customers:create')
   @Post()
   create(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(createCustomerSchema)) body: CreateCustomerInput) {
     return this.customers.create(user, body);

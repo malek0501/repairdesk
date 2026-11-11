@@ -135,3 +135,23 @@ export async function markWhatsappOpened(locale: string, ticketId: string, event
   }
   revalidatePath(`/${locale}/tickets/${ticketId}`);
 }
+
+export interface AssignState {
+  ok?: boolean;
+  error?: string;
+}
+
+/** Hand a repair to someone (or take the assignment away with an empty value). */
+export async function assignTicketAction(locale: string, ticketId: string, _prev: AssignState, form: FormData): Promise<AssignState> {
+  if (!isLocale(locale)) return {};
+  const userId = String(form.get('assignee') ?? '');
+  try {
+    await api(`/tickets/${encodeURIComponent(ticketId)}`, { method: 'PATCH', body: { assignedTo: userId || null } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: getDict(locale).detail.assignError };
+  }
+  revalidatePath(`/${locale}/tickets/${ticketId}`);
+  revalidatePath(`/${locale}/board`);
+  return { ok: true };
+}

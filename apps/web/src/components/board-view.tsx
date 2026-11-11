@@ -133,6 +133,11 @@ function Card({ ticket, locale, t, currency, onAdvance, onDragging }: { ticket: 
         <p className="mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold" style={QUOTE_TONE[ticket.quote_status]}>{t.quote.badge[ticket.quote_status]}</p>
       )}
       <p className="mt-2 line-clamp-2 text-sm text-muted">{ticket.problem}</p>
+      {ticket.assigned_name && (
+        <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted">
+          <Wrench aria-hidden className="size-3.5" /> <span className="truncate">{ticket.assigned_name}</span>
+        </p>
+      )}
       <div className="mt-3"><Progress status={ticket.status} /></div>
 
       <div className="mt-3 flex items-center justify-between gap-2">

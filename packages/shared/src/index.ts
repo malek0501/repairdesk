@@ -7,6 +7,7 @@ export type Role = (typeof ROLES)[number];
 
 export const PERMISSIONS = [
   'customers:read',
+  'customers:create',
   'customers:write',
   'tickets:read',
   'tickets:write',
@@ -23,6 +24,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: PERMISSIONS,
   manager: [
     'customers:read',
+    'customers:create',
     'customers:write',
     'tickets:read',
     'tickets:write',
@@ -31,8 +33,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'reports:read',
     'notifications:manage',
   ],
-  technician: ['customers:read', 'tickets:read', 'tickets:write'],
-  cashier: ['customers:read', 'customers:write', 'tickets:read', 'payments:write'],
+  // A technician who takes the orders at the counter must be able to register a new customer (but not edit or delete one).
+  technician: ['customers:read', 'customers:create', 'tickets:read', 'tickets:write'],
+  cashier: ['customers:read', 'customers:create', 'customers:write', 'tickets:read', 'payments:write'],
 };
 
 export function roleHasPermission(role: Role, permission: Permission): boolean {
@@ -196,6 +199,10 @@ export const performanceQuerySchema = z.object({
   days: z.coerce.number().int().min(1).max(366).optional(),
 });
 export type PerformanceQuery = z.infer<typeof performanceQuerySchema>;
+
+/** Shop setting: also assign new repairs to the owner/manager who registers them (technicians are always assigned to themselves). */
+export const assignmentSettingsSchema = z.object({ autoCreator: z.boolean() });
+export type AssignmentSettings = z.infer<typeof assignmentSettingsSchema>;
 
 export const listQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),

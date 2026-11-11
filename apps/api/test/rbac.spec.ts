@@ -20,10 +20,12 @@ describe('role-based access control', () => {
   });
   afterAll(() => app.close());
 
-  it('technicians can read but not write customers', async () => {
+  it('technicians can read and register customers (they take orders at the counter) but not edit or delete them', async () => {
     const tech = await staff('technician');
     await http().get('/api/v1/customers').set(tech).expect(200);
-    await http().post('/api/v1/customers').set(tech).send({ name: 'N', phone: uniquePhone() }).expect(403);
+    const created = await http().post('/api/v1/customers').set(tech).send({ name: 'N', phone: uniquePhone() }).expect(201);
+    await http().patch(`/api/v1/customers/${created.body.id}`).set(tech).send({ name: 'Changed' }).expect(403);
+    await http().delete(`/api/v1/customers/${created.body.id}`).set(tech).expect(403);
   });
 
   it('cashiers can write customers but cannot manage users', async () => {

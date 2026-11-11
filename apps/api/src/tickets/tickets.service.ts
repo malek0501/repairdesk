@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import {
   canTransition,
   TICKET_STATUSES,
+  type AssignmentSettings,
   type ChangeStatusInput,
   type CreateTicketInput,
   type NotificationEvent,
@@ -35,11 +36,12 @@ const SELECT = `
          (t.passcode_enc IS NOT NULL) AS has_passcode,
          (SELECT CASE WHEN q.status = 'pending' AND q.expires_at <= now() THEN 'expired' ELSE q.status END
             FROM ticket_quotes q WHERE q.ticket_id = t.id ORDER BY q.created_at DESC LIMIT 1) AS quote_status,
-         c.name AS customer_name, c.phone AS customer_phone,
+         c.name AS customer_name, c.phone AS customer_phone, a.name AS assigned_name,
          d.brand, d.model, d.imei, d.color
   FROM tickets t
   JOIN customers c ON c.id = t.customer_id
-  JOIN devices d ON d.id = t.device_id`;
+  JOIN devices d ON d.id = t.device_id
+  LEFT JOIN users a ON a.id = t.assigned_to`;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function toTicket(r: any) {
@@ -66,6 +68,8 @@ export class TicketsService {
       const cust = await c.query('SELECT 1 FROM customers WHERE id = $1 AND deleted_at IS NULL', [input.customerId]);
       if (!cust.rowCount) throw new NotFoundException('Customer not found');
       if (input.assignedTo) await this.assertAssignable(c, input.assignedTo);
+      const auto = input.assignedTo ? null : await this.autoAssignee(c, user);
+      const assignee = input.assignedTo ?? auto;
 
       const deviceId = uuidv7();
       await c.query(
@@ -83,10 +87,11 @@ export class TicketsService {
           ticketId, user.shopId, rows[0].ticket_counter, input.customerId, deviceId, input.problem,
           input.estimateAmount ?? null, input.promisedAt ?? null,
           input.passcode ? this.crypto.encrypt(input.passcode) : null,
-          input.assignedTo ?? null, randomBytes(32).toString('base64url'),
+          assignee ?? null, randomBytes(32).toString('base64url'),
         ],
       );
       await this.event(c, user, ticketId, { type: 'created', toStatus: 'received' });
+      if (assignee) await this.event(c, user, ticketId, { type: 'assigned', note: await this.nameOf(c, assignee) });
       await this.notifications.enqueue(c, user.shopId, ticketId, 'ticket_received');
       await this.audit.record(c, { shopId: user.shopId, actorId: user.userId, action: 'ticket.created', entity: 'ticket', entityId: ticketId });
     });
@@ -196,7 +201,9 @@ export class TicketsService {
       if (input.assignedTo) await this.assertAssignable(c, input.assignedTo);
       const res = await c.query(`UPDATE tickets SET ${sets.join(', ')}, updated_at = now() WHERE id = $${params.length}`, params);
       if (!res.rowCount) throw new NotFoundException('Ticket not found');
-      await this.event(c, user, id, { type: 'updated', note: Object.keys(input).join(',') });
+      const others = Object.keys(input).filter((k) => k !== 'assignedTo');
+      if (others.length) await this.event(c, user, id, { type: 'updated', note: others.join(',') });
+      if (input.assignedTo !== undefined) await this.event(c, user, id, { type: 'assigned', note: input.assignedTo ? await this.nameOf(c, input.assignedTo) : '' });
       await this.audit.record(c, { shopId: user.shopId, actorId: user.userId, action: 'ticket.updated', entity: 'ticket', entityId: id, meta: { fields: Object.keys(input) } });
     });
     return this.get(user, id);
@@ -220,6 +227,14 @@ export class TicketsService {
         await c.query("UPDATE ticket_quotes SET status = 'withdrawn' WHERE ticket_id = $1 AND status = 'pending'", [id]);
       }
       await this.event(c, user, id, { type: 'status_changed', fromStatus: from, toStatus: input.status, note: input.note });
+      const taken = await c.query('SELECT assigned_to FROM tickets WHERE id = $1', [id]);
+      if (!taken.rows[0].assigned_to) {
+        const auto = await this.autoAssignee(c, user);
+        if (auto) {
+          await c.query('UPDATE tickets SET assigned_to = $2 WHERE id = $1', [id, auto]);
+          await this.event(c, user, id, { type: 'assigned', note: await this.nameOf(c, auto) });
+        }
+      }
       const notify = STATUS_NOTIFICATIONS[input.status];
       if (notify) await this.notifications.enqueue(c, user.shopId, id, notify);
       await this.audit.record(c, { shopId: user.shopId, actorId: user.userId, action: 'ticket.status_changed', entity: 'ticket', entityId: id, meta: { from, to: input.status } });
@@ -245,6 +260,44 @@ export class TicketsService {
     const { rows } = await pool.query('SELECT * FROM public_ticket_status($1)', [token]);
     if (!rows[0]) throw new NotFoundException();
     return rows[0];
+  }
+
+  /**
+   * Who a new or untouched repair is assigned to automatically: a technician is always assigned to the repairs they register or work on.
+   * Owners and managers only when the shop asked for it (shops where the owner repairs too).
+   */
+  private async autoAssignee(c: PoolClient, user: AuthUser): Promise<string | null> {
+    if (user.role === 'technician') return user.userId;
+    if (user.role !== 'owner' && user.role !== 'manager') return null;
+    const { rows } = await c.query("SELECT settings->'assignment'->>'autoCreator' AS on FROM shops WHERE id = $1", [user.shopId]);
+    return rows[0]?.on === 'true' ? user.userId : null;
+  }
+
+  private async nameOf(c: PoolClient, userId: string) {
+    return (await c.query('SELECT name FROM users WHERE id = $1', [userId])).rows[0]?.name ?? '';
+  }
+
+  /** People a repair can be assigned to (active staff who repair or run the shop). */
+  async assignees(user: AuthUser) {
+    return this.db.withTenant(user.shopId, async (c) => {
+      const { rows } = await c.query("SELECT id, name, role FROM users WHERE status = 'active' AND role IN ('owner','manager','technician') ORDER BY name");
+      return rows as Array<{ id: string; name: string; role: string }>;
+    });
+  }
+
+  async getAssignmentSettings(user: AuthUser): Promise<AssignmentSettings> {
+    return this.db.withTenant(user.shopId, async (c) => {
+      const { rows } = await c.query("SELECT settings->'assignment'->>'autoCreator' AS on FROM shops WHERE id = $1", [user.shopId]);
+      return { autoCreator: rows[0]?.on === 'true' };
+    });
+  }
+
+  async setAssignmentSettings(user: AuthUser, s: AssignmentSettings) {
+    return this.db.withTenant(user.shopId, async (c) => {
+      await c.query("UPDATE shops SET settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{assignment}', $2::jsonb, true) WHERE id = $1", [user.shopId, JSON.stringify(s)]);
+      await this.audit.record(c, { shopId: user.shopId, actorId: user.userId, action: 'settings.assignment_changed', entity: 'shop', entityId: user.shopId, meta: { ...s } });
+      return s;
+    });
   }
 
   private async assertAssignable(c: PoolClient, userId: string) {

@@ -1,7 +1,8 @@
-import { Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import {
+  assignmentSettingsSchema,
   changeStatusSchema,
   createPhotoSchema,
   createTicketSchema,
@@ -10,6 +11,7 @@ import {
   staffQuoteDecisionSchema,
   ticketListQuerySchema,
   updateTicketSchema,
+  type AssignmentSettings,
   type ChangeStatusInput,
   type CreatePhotoInput,
   type CreateTicketInput,
@@ -48,6 +50,25 @@ export class TicketsController {
   @Get()
   list(@CurrentUser() user: AuthUser, @Query(new ZodValidationPipe(ticketListQuerySchema)) q: TicketListQuery) {
     return this.tickets.list(user, q);
+  }
+
+  // Declared before ':id' so these fixed paths are not parsed as an id.
+  @RequirePermissions('tickets:write')
+  @Get('assignees')
+  assignees(@CurrentUser() user: AuthUser) {
+    return this.tickets.assignees(user);
+  }
+
+  @RequirePermissions('tickets:read')
+  @Get('assignment-settings')
+  assignmentSettings(@CurrentUser() user: AuthUser) {
+    return this.tickets.getAssignmentSettings(user);
+  }
+
+  @RequirePermissions('users:manage')
+  @Put('assignment-settings')
+  setAssignmentSettings(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(assignmentSettingsSchema)) body: AssignmentSettings) {
+    return this.tickets.setAssignmentSettings(user, body);
   }
 
   // Declared before ':id' so "board" is not parsed as an id.

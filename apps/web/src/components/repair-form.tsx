@@ -4,6 +4,7 @@ import { AlertCircle, Banknote, FileText, KeyRound, Phone, ScanBarcode, Smartpho
 import { motion } from 'motion/react';
 import { useActionState, useEffect, useState } from 'react';
 import type { RepairState } from '@/app/actions/tickets';
+import type { Assignee } from '@/lib/api';
 import { formatMoney, toMinorUnits } from '@/lib/countries';
 import type { Dict, Locale } from '@/lib/i18n';
 import { SubmitButton } from './submit-button';
@@ -84,7 +85,7 @@ function Preview({ v, t, locale, currency }: { v: Record<string, string>; t: Dic
   );
 }
 
-export function RepairForm({ action, t, currency, common, locale, initial }: { action: Action; t: Dict['repair']; currency: string; common: Dict['common']; locale: Locale; initial?: Record<string, string> }) {
+export function RepairForm({ action, t, currency, common, locale, initial, assignees = [] }: { action: Action; t: Dict['repair']; currency: string; common: Dict['common']; locale: Locale; initial?: Record<string, string>; assignees?: Assignee[] }) {
   const [state, formAction] = useActionState(action, {});
   const f = state.fields ?? {};
   const v = state.values ?? initial ?? {};
@@ -153,6 +154,16 @@ export function RepairForm({ action, t, currency, common, locale, initial }: { a
             <input id="estimate" name="estimate" inputMode="decimal" autoComplete="off" dir="ltr" placeholder="0" aria-invalid={!!(f.estimate ?? f.estimateAmount)} defaultValue={v.estimate} className="input input-icon" />
           </Field>
 
+          {assignees.length > 0 && (
+            <Field id="assignee" label={t.assignee} hint={t.assigneeHint}>
+              <select id="assignee" name="assignee" defaultValue={v.assignee ?? ''} aria-describedby="assignee-hint" className="input">
+                <option value="">{t.assigneeAuto}</option>
+                {assignees.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+            </Field>
+          )}
           <details open={!!v.passcode} className="group rounded-2xl border" style={{ borderColor: 'var(--border-strong)' }}>
             <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 px-4 font-semibold [&::-webkit-details-marker]:hidden">
               <KeyRound aria-hidden className="size-5 text-muted" /> {t.passcode} <span className="font-normal text-muted">({common.optional})</span>

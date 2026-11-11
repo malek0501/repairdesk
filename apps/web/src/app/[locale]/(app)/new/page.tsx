@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { createRepairAction } from '@/app/actions/tickets';
 import { PageHeader } from '@/components/page-header';
 import { RepairForm } from '@/components/repair-form';
-import { api, type Me } from '@/lib/api';
+import { api, type Assignee, type Me } from '@/lib/api';
 import { getDict, isLocale } from '@/lib/i18n';
 
 export const metadata: Metadata = { title: 'New repair' };
@@ -17,12 +17,12 @@ export default async function NewRepairPage({ params, searchParams }: { params: 
   if (sp.phone && /^[+0-9 ]{6,20}$/.test(sp.phone)) initial.phone = sp.phone;
   if (sp.name) initial.name = sp.name.slice(0, 120);
   const t = getDict(locale);
-  const me = await api<Me>('/auth/me');
+  const [me, assignees] = await Promise.all([api<Me>('/auth/me'), api<Assignee[]>('/tickets/assignees').catch(() => [] as Assignee[])]);
 
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader eyebrow={me.shop.name} title={t.repair.title} />
-      <RepairForm action={createRepairAction.bind(null, locale)} t={t.repair} common={t.common} currency={me.shop.currency} locale={locale} initial={initial} />
+      <RepairForm action={createRepairAction.bind(null, locale)} t={t.repair} common={t.common} currency={me.shop.currency} locale={locale} initial={initial} assignees={assignees} />
     </div>
   );
 }

@@ -1,7 +1,8 @@
-import { Bell, Lock, MessageSquareText, Store, Users } from 'lucide-react';
+import { Bell, Lock, MessageSquareText, Store, UserCog, Users } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { ChangePasswordForm } from '@/components/change-password-form';
+import { AssignmentSettingsForm } from '@/components/assignment-settings-form';
 import { NotificationSettingsForm } from '@/components/notification-settings-form';
 import { PageHeader } from '@/components/page-header';
 import { StaffForm } from '@/components/staff-form';
@@ -38,10 +39,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   const isOwner = me.user.role === 'owner';
   const canMessages = isOwner || me.user.role === 'manager'; // mirrors the API's notifications:manage permission
 
-  const [settings, templates, staff] = await Promise.all([
+  const [settings, templates, staff, assignment] = await Promise.all([
     canMessages ? api<NotifSettings>('/notifications/settings') : null,
     canMessages ? api<TemplateItem[]>('/notifications/templates') : null,
     isOwner ? api<StaffMember[]>('/users') : null,
+    isOwner ? api<{ autoCreator: boolean }>('/tickets/assignment-settings') : null,
   ]);
 
   const country = countryByCode(me.shop.country);
@@ -98,6 +100,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
               </div>
             ))}
           </div>
+        </Section>
+      )}
+
+      {assignment && (
+        <Section title={s.assignment.title} Icon={UserCog}>
+          <AssignmentSettingsForm autoCreator={assignment.autoCreator} locale={locale} t={t} />
         </Section>
       )}
 

@@ -1,7 +1,8 @@
-import { BadgeDollarSign, Check, ChevronLeft, Clock, MessageCircle, Phone, Printer, Tag, User, XCircle } from 'lucide-react';
+import { BadgeDollarSign, Check, ChevronLeft, Clock, MessageCircle, Phone, Printer, Tag, User, Wrench, XCircle } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { AssignCard } from '@/components/assign-card';
 import { CopyLink } from '@/components/copy-link';
 import { PasscodeReveal } from '@/components/passcode-reveal';
 import { PhotoGallery } from '@/components/photo-gallery';
@@ -10,7 +11,8 @@ import { WhatsappPanel } from '@/components/whatsapp-panel';
 import { QuotePanel } from '@/components/quote-panel';
 import { StatusBadge } from '@/components/status-badge';
 import { TicketActions } from '@/components/ticket-actions';
-import { api, ApiError, type Me, type NotificationItem, type PhotoItem, type TicketDetail, type WhatsappLinks } from '@/lib/api';
+import { TicketTimeline } from '@/components/ticket-timeline';
+import { api, ApiError, type Assignee, type Me, type NotificationItem, type PhotoItem, type TicketDetail, type WhatsappLinks } from '@/lib/api';
 import { fromMinorUnits } from '@/lib/countries';
 import { fill, getDict, isLocale } from '@/lib/i18n';
 
@@ -45,11 +47,12 @@ export default async function TicketPage({ params }: { params: Promise<{ locale:
     if (err instanceof ApiError && (err.status === 404 || err.status === 400)) notFound();
     throw err;
   }
-  const [me, photos, messages, whatsapp] = await Promise.all([
+  const [me, photos, messages, whatsapp, assignees] = await Promise.all([
     api<Me>('/auth/me'),
     api<PhotoItem[]>(`/tickets/${id}/photos`),
     api<{ items: NotificationItem[] }>(`/notifications?ticketId=${id}&limit=10`),
     api<WhatsappLinks>(`/notifications/whatsapp/${id}`),
+    api<Assignee[]>('/tickets/assignees').catch(() => [] as Assignee[]),
   ]);
 
   const fmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: me.shop.timezone });
@@ -58,12 +61,6 @@ export default async function TicketPage({ params }: { params: Promise<{ locale:
   const canWrite = WRITE_ROLES.includes(me.user.role);
   const at = PROGRESS[ticket.status] ?? 0;
 
-  const eventText = (e: TicketDetail['events'][number]) =>
-    e.type === 'created' ? t.detail.evCreated
-      : e.type === 'status_changed' ? fill(t.detail.evMoved, { status: t.status[e.to_status ?? ''] ?? '' })
-      : e.type === 'whatsapp_opened' ? fill(t.wa.history, { event: t.wa.events[e.note as keyof typeof t.wa.events] ?? '' })
-      : e.type in t.wa.eventsLog ? t.wa.eventsLog[e.type as keyof typeof t.wa.eventsLog]
-      : t.detail.evUpdated;
   const msgLabel: Record<string, string> = { sent: t.detail.msgSent, pending: t.detail.msgPending, sending: t.detail.msgPending, failed: t.detail.msgFailed, skipped: t.detail.msgSkipped };
 
   return (
@@ -122,18 +119,7 @@ export default async function TicketPage({ params }: { params: Promise<{ locale:
           )}
 
           <Card title={t.detail.history} Icon={Clock} className="order-7">
-            <ol className="relative space-y-5 ps-6 before:absolute before:inset-y-1 before:start-[0.4rem] before:w-px before:bg-[var(--border-strong)]">
-              {[...ticket.events].reverse().map((e) => (
-                <li key={e.id} className="relative">
-                  <span className="absolute -start-6 top-1.5 size-3 rounded-full ring-4" style={{ background: e.to_status ? `var(--st-${e.to_status}-fg)` : 'var(--muted)', ['--tw-ring-color' as string]: 'var(--bg)' }} />
-                  <p className="text-sm font-semibold">{eventText(e)}</p>
-                  <p className="text-xs text-muted">
-                    <time dateTime={e.created_at}>{when(e.created_at)}</time>
-                    {e.actor_name ? ` · ${fill(t.detail.by, { name: e.actor_name })}` : ''}
-                  </p>
-                </li>
-              ))}
-            </ol>
+            <TicketTimeline events={ticket.events} locale={locale} t={t} timeZone={me.shop.timezone} now={new Date().toISOString()} />
           </Card>
 
           <Card title={t.detail.messages} Icon={MessageCircle} className="order-8">
@@ -166,6 +152,10 @@ export default async function TicketPage({ params }: { params: Promise<{ locale:
             <a href={`tel:${ticket.customer_phone}`} className="btn btn-ghost btn-sm mt-3 w-full">
               <Phone aria-hidden className="size-4" /> <bdi className="tabular-nums">{ticket.customer_phone}</bdi>
             </a>
+          </Card>
+
+          <Card title={t.detail.assignee} Icon={Wrench} className="order-2">
+            <AssignCard ticketId={ticket.id} assignedTo={ticket.assigned_to} assignedName={ticket.assigned_name} assignees={assignees} editable={canWrite && open} locale={locale} t={t} />
           </Card>
 
           <Card title={t.detail.photos} className="order-3">

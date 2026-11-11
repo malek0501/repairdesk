@@ -6,8 +6,9 @@ import { DatabaseService } from '../database/database.service';
 const DAY = 86_400_000;
 
 /**
- * Technician performance. A repair is credited to the person who moved it to "Ready" (the last time it got there
- * inside the period): that is who finished the work, and it needs no extra data entry. Diagnostics are credited the same way.
+ * Technician performance. A repair is credited to its assigned technician; when nobody is assigned, to the person who moved it
+ * to "Ready" (the last time it got there inside the period). Diagnostics are credited the same way. Assignment is mostly
+ * automatic (a technician is assigned to the repairs they register or work on), so there is little data entry.
  */
 @Injectable()
 export class ReportsService {
@@ -26,15 +27,15 @@ export class ReportsService {
         `WITH rng AS (
            SELECT ($1::date)::timestamp AT TIME ZONE $3 AS s, (($2::date + 1)::timestamp) AT TIME ZONE $3 AS e
          ), done AS (
-           SELECT DISTINCT ON (e.ticket_id) e.ticket_id, e.actor_id, e.created_at AS at
-             FROM ticket_events e, rng
+           SELECT DISTINCT ON (e.ticket_id) e.ticket_id, coalesce(t.assigned_to, e.actor_id) AS actor_id, e.created_at AS at
+             FROM ticket_events e JOIN tickets t ON t.id = e.ticket_id, rng
             WHERE e.type = 'status_changed' AND e.to_status = 'ready' AND e.created_at >= rng.s AND e.created_at < rng.e
             ORDER BY e.ticket_id, e.created_at DESC
          ), diag AS (
-           SELECT e.actor_id, count(DISTINCT e.ticket_id)::int AS n
-             FROM ticket_events e, rng
+           SELECT coalesce(t.assigned_to, e.actor_id) AS actor_id, count(DISTINCT e.ticket_id)::int AS n
+             FROM ticket_events e JOIN tickets t ON t.id = e.ticket_id, rng
             WHERE e.type = 'status_changed' AND e.to_status = 'diagnosed' AND e.created_at >= rng.s AND e.created_at < rng.e
-            GROUP BY e.actor_id
+            GROUP BY 1
          ), agg AS (
            SELECT d.actor_id, count(*)::int AS completed,
                   avg(extract(epoch FROM (d.at - t.created_at)) / 3600.0) AS avg_hours,

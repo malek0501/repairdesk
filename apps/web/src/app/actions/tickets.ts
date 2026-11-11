@@ -73,6 +73,7 @@ export async function createRepairAction(locale: string, _prev: RepairState, for
         problem: str(form, 'problem'),
         ...(estimate !== null ? { estimateAmount: estimate } : {}),
         ...(str(form, 'passcode') ? { passcode: str(form, 'passcode') } : {}),
+        ...(/^[0-9a-f-]{36}$/i.test(str(form, 'assignee')) ? { assignedTo: str(form, 'assignee') } : {}),
       },
     });
     ticketNumber = ticket.number;

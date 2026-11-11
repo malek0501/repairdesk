@@ -160,7 +160,13 @@ Printed in the SHOP's language (fr / ar / en) with an embedded Arabic + Latin fo
   brand, model, IMEI, customer name or phone; filter by in progress / finished, and by drop-off date (shop time zone). Filters live in the URL.
 - Team performance (`/performance`, owner and manager only, `reports:read`): per person, repairs finished, diagnoses, average time from drop-off to "Ready" and value
   (final price, else the quote). A repair is credited to whoever moved it to "Ready" (the last time, if it came back to the bench), so no extra data entry is needed.
-  Periods: 7/30/90 days or custom dates. Limitation: work is credited to who pressed the button; there is no separate "assigned technician" field in the screens yet.
+  Periods: 7/30/90 days or custom dates. Work is credited to the repair's assigned technician; with nobody assigned, to whoever moved it to "Ready".
+- Assigned technician (automatic): a technician is assigned to every repair they register or work on (an unassigned repair is taken by the first technician who moves it).
+  Technicians may register new customers (`customers:create`) since they often take the orders; they cannot edit or delete customers. The owner can turn on
+  "also assign to the owner and managers" (Settings > Repair assignment) for shops where the owner repairs too. Anyone who can write repairs can reassign by hand
+  (repair page, or the "Technician" choice on the new-repair form). Every assignment is in the repair history.
+- Repair timeline (repair page, "History"): total time in the shop (or total time once closed), a bar and list of the time spent in each stage, "after 2 h" between
+  stages, and every event (creation, status changes, assignments, messages) with who and when.
 
 ## Known limitations
 - Settings: shop name/country/currency are read-only. A disabled member or a changed role takes full effect within the access-token lifetime (15 min), because tokens are stateless.
