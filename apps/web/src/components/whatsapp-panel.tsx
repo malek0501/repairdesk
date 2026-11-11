@@ -59,7 +59,14 @@ export function WhatsappPanel({ ticketId, status, data, locale, t }: { ticketId:
                   </a>
                 )}
               </div>
-              <p className="mt-2 line-clamp-3 text-sm text-muted [overflow-wrap:anywhere]">{l.body}</p>
+              {primary ? (
+                <p className="mt-2 text-sm text-muted [overflow-wrap:anywhere]">{l.body}</p>
+              ) : (
+                <details className="mt-1.5 text-sm text-muted">
+                  <summary className="inline-flex min-h-8 cursor-pointer items-center font-semibold underline-offset-4 hover:underline">{w.preview}</summary>
+                  <p className="mt-1 [overflow-wrap:anywhere]">{l.body}</p>
+                </details>
+              )}
             </li>
           );
         })}

@@ -1,7 +1,7 @@
 'use client';
 
 import { TICKET_STATUSES } from '@repairdesk/shared';
-import { AlertCircle, ArrowRight, CheckCircle2, Clock, Phone, Plus, Wrench } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2, Clock, Phone, Plus, Search, Wrench } from 'lucide-react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
@@ -145,14 +145,19 @@ function Card({ ticket, locale, t, currency, onAdvance }: { ticket: TicketCard; 
   );
 }
 
-function EmptyColumn({ t }: { t: Dict }) {
+function EmptyColumn({ t, searching }: { t: Dict; searching: boolean }) {
+  if (searching) return <p className="px-2 py-3 text-center text-sm text-muted" aria-hidden>—</p>;
   return (
-    <div className="rounded-3xl border border-dashed p-7 text-center" style={{ borderColor: 'var(--border-strong)' }}>
-      <p className="font-semibold">{t.board.empty}</p>
-      <p className="mt-1 text-sm text-muted">{t.board.emptyHint}</p>
+    <div className="rounded-2xl border border-dashed px-4 py-4 text-center" style={{ borderColor: 'var(--border-strong)' }}>
+      <p className="text-sm font-semibold">{t.board.empty}</p>
+      <p className="mt-0.5 text-xs text-muted">{t.board.emptyHint}</p>
     </div>
   );
 }
+
+// Accent- and case-insensitive: "ecran" finds "Écran", "karim" finds "Karim Trabelsi", "#12" or "12" finds repair 12.
+const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const haystack = (tk: TicketCard) => norm(`#${tk.number} ${tk.brand} ${tk.model} ${tk.problem} ${tk.customer_name} ${tk.customer_phone}`);
 
 function Stat({ label, value, Icon, tone }: { label: string; value: number; Icon: typeof Wrench; tone: string }) {
   return (
@@ -185,6 +190,11 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
   const total = COLUMNS.reduce((n, s) => n + count(s), 0);
   const firstWithItems = COLUMNS.find((s) => count(s) > 0) ?? 'received';
   const [selected, setSelected] = useState<string>(firstWithItems);
+  const [q, setQ] = useState('');
+  const words = useMemo(() => norm(q).split(/\s+/).filter(Boolean), [q]);
+  const searching = words.length > 0;
+  const matches = useCallback((tk: TicketCard) => !searching || words.every((w) => haystack(tk).includes(w)), [searching, words]);
+  const hits = useMemo(() => COLUMNS.reduce((n, s) => n + (cols[s]?.items ?? []).filter(matches).length, 0), [cols, matches]);
 
   const stats = useMemo(
     () => ({ open: total, ready: count('ready'), waiting: count('awaiting_approval') + count('awaiting_parts') }),
@@ -236,6 +246,19 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
         <Stat label={t.board.stats.waiting} value={stats.waiting} Icon={Clock} tone="awaiting_approval" />
       </div>
 
+      <div className="relative mb-4 max-w-md">
+        <Search aria-hidden className="pointer-events-none absolute start-3.5 top-1/2 size-5 -translate-y-1/2 text-muted" />
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t.board.search}
+          aria-label={t.board.search}
+          className="input ps-11"
+        />
+      </div>
+      {searching && hits === 0 && <p className="mb-4 text-sm font-medium text-muted" aria-live="polite">{fill(t.board.noMatch, { q })}</p>}
+
       {/* Phones: pick a stage with big chips. Desktop: every column is visible at once. */}
       <div role="tablist" aria-label={t.board.title} className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] lg:hidden">
         {COLUMNS.map((s) => (
@@ -252,7 +275,7 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
             )}
             <span className="relative flex items-center gap-2">
               <StatusBadge status={s} label={t.status[s]} />
-              <span className="tabular-nums">{count(s)}</span>
+              <span className="tabular-nums">{searching ? (cols[s]?.items ?? []).filter(matches).length : count(s)}</span>
             </span>
           </button>
         ))}
@@ -260,7 +283,8 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
 
       <div className="lg:flex lg:gap-5 lg:overflow-x-auto lg:pb-6">
         {COLUMNS.map((s) => {
-          const col = cols[s] ?? { count: 0, items: [] };
+          const raw = cols[s] ?? { count: 0, items: [] };
+          const col = searching ? { count: raw.items.filter(matches).length, items: raw.items.filter(matches) } : raw;
           return (
             <section key={s} aria-label={t.status[s]} className={`${selected === s ? 'block' : 'hidden'} lg:block lg:w-80 lg:shrink-0`}>
               <h2 className="mb-3 hidden items-center justify-between lg:flex">
@@ -268,7 +292,7 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
                 <span className="rounded-full px-2.5 py-0.5 text-sm font-bold tabular-nums" style={{ background: 'var(--surface-2)' }}>{col.count}</span>
               </h2>
               {col.items.length === 0 ? (
-                <EmptyColumn t={t} />
+                <EmptyColumn t={t} searching={searching} />
               ) : (
                 <ul className="space-y-3">
                   <AnimatePresence initial={false}>

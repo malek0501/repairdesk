@@ -90,11 +90,17 @@ export default async function TicketPage({ params }: { params: Promise<{ locale:
             )}
             <p className="mt-4 text-base leading-relaxed [overflow-wrap:anywhere]">{ticket.problem}</p>
 
-            <div className="mt-5 flex gap-1" aria-hidden>
-              {[0, 1, 2, 3].map((i) => (
-                <span key={i} className="h-1.5 flex-1 rounded-full" style={{ background: i <= at && ticket.status !== 'cancelled' ? (ticket.status === 'ready' || ticket.status === 'picked_up' ? 'linear-gradient(90deg,#34d399,#10b981)' : 'var(--grad)') : 'var(--surface-2)' }} />
-              ))}
-            </div>
+            <ol className="mt-6 grid grid-cols-4 gap-1.5" aria-hidden>
+              {(['received', 'diagnosed', 'repairing', 'ready'] as const).map((st, i) => {
+                const done = i <= at && ticket.status !== 'cancelled';
+                return (
+                  <li key={st}>
+                    <span className="block h-2 rounded-full" style={{ background: done ? (ticket.status === 'ready' || ticket.status === 'picked_up' ? 'linear-gradient(90deg,#34d399,#10b981)' : 'var(--grad)') : 'var(--surface-2)' }} />
+                    <span className={`mt-2 block truncate text-xs font-semibold ${done ? '' : 'text-muted'}`}>{t.status[st]}</span>
+                  </li>
+                );
+              })}
+            </ol>
 
             {canWrite && (
               <div className="mt-6 border-t pt-5" style={{ borderColor: 'var(--border)' }}>
