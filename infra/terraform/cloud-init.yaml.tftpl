@@ -1,0 +1,10 @@
+#cloud-config
+# First boot of the VM: write the shared preparation script and run it (same script as for any other server).
+# The data disk is attached right after the VM is created, so the script waits for it (up to 10 minutes).
+write_files:
+  - path: /root/server-setup.sh
+    permissions: "0700"
+    encoding: b64
+    content: ${base64encode(setup_script)}
+runcmd:
+  - [bash, -c, "SUDO_USER=${admin_username} DATA_DEVICE=/dev/disk/azure/scsi1/lun0 DATA_WAIT=600 bash /root/server-setup.sh > /var/log/repairdesk-setup.log 2>&1 && touch /var/lib/repairdesk-setup.done"]

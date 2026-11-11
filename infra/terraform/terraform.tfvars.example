@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars and fill in (terraform.tfvars is never committed).
+subscription_id     = "00000000-0000-0000-0000-000000000000" # az account show --query id -o tsv
+location            = "francecentral"                         # must be in your subscription's allowed regions
+ssh_public_key_path = "~/.ssh/repairdesk.pub"
+ssh_allowed_cidr    = "203.0.113.10/32"                       # your public IP: curl https://api.ipify.org
+dns_label           = "repairdesk-pilote"
+budget_emails       = ["you@example.com"]

@@ -160,18 +160,41 @@ ssh repairdesk 'bash /opt/repairdesk/update.sh'
 Les migrations de base de données s'appliquent toutes seules. Pour revenir à une version précédente, remplacez
 `latest` par le tag de la version (les 12 premiers caractères du commit) dans `.env`, puis relancez `update.sh`.
 
-## 11. Quand les boutiques augmentent
+## 11. Quand les boutiques augmentent (sans perdre de données)
 
-| Boutiques | Taille de VM | Commande de mise à jour |
-|---|---|---|
-| 1 à 5 | B1s (1 Go) | `bash update.sh` |
-| jusqu'à ~10 | B1ms (2 Go) | `bash update.sh` |
-| jusqu'à ~30 | B2s (4 Go) | `SMALL=0 bash update.sh` |
+Avec Terraform (`infra/terraform`), la machine et les données sont séparées : le **disque de données** (`/data`) contient
+la base, les photos et les sauvegardes ; la machine peut être agrandie ou même recréée sans y toucher.
 
-Agrandir : portail Azure > VM > Taille > choisir > Redimensionner (la VM redémarre, les données restent). Surveillez
-le budget : une B2s consomme le crédit en 2 à 3 mois environ.
+| Boutiques | Machine (`vm_size`) | Prix catalogue* | Commande sur le serveur |
+|---|---|---|---|
+| 1 à 8 | `Standard_B2ats_v2` (2 vCPU, 1 Go) | gratuite (offre étudiante), sinon ~9 $/mois | `bash update.sh` |
+| 8 à 30 | `Standard_B2als_v2` (2 vCPU, 4 Go) | ~36 $/mois | `SMALL=0 bash update.sh` |
 
-Pour voir l'état : `docker compose ps` et `free -h` sur le serveur.
+\* Spain Central, Linux, prix publics Azure. Disque de données 64 Go SSD Standard ~5 $/mois, IP fixe ~4 $/mois.
+
+**Avant chaque changement** (le soir, boutiques fermées) :
+
+```bash
+ssh repairdesk 'cd /opt/repairdesk && docker compose exec -T backup backup.sh'           # sauvegarde
+bash infra/deploy/pull-backups.sh repairdesk "$HOME/OneDrive/RepairDesk-sauvegardes"      # copie chez vous
+az snapshot create -g repairdesk-rg -n data-$(date +%Y%m%d) --source repairdesk-data --sku Standard_LRS -o none   # instantané du disque
+```
+
+**Agrandir la machine** : dans `infra/terraform/terraform.tfvars`, `vm_size = "Standard_B2als_v2"`, puis
+`terraform plan` (doit annoncer « 1 to change, 0 to destroy ») et `terraform apply`. La VM redémarre (2 à 5 minutes).
+Puis sur le serveur : `SMALL=0 bash /opt/repairdesk/update.sh` (plus de limites mémoire).
+
+**Agrandir le disque de données** (quand `df -h /data` dépasse ~70 %) : `data_disk_gb = 128` dans `terraform.tfvars`,
+`terraform apply`, puis sur le serveur `sudo bash grow-disk.sh` (copié depuis `infra/deploy/`). Un disque peut grandir,
+jamais rétrécir.
+
+**Garde-fou** : Terraform refuse de supprimer le disque de données (`prevent_destroy`). Si un `plan` annonce
+« destroy » sur la VM ou le disque, n'appliquez pas et demandez de l'aide.
+
+Supprimer les vieux instantanés (ils coûtent un peu) : `az snapshot list -g repairdesk-rg -o table` puis
+`az snapshot delete -g repairdesk-rg -n <nom>`.
+
+Pour voir l'état : `docker compose ps`, `free -h` et `df -h /data` sur le serveur.
 
 ## 12. Passer au serveur tunisien
 

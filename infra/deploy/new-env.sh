@@ -53,6 +53,7 @@ BILLING_ISSUER_LINES=
 
 BACKUP_AGE_RECIPIENT=$AGE_KEY
 BACKUP_AT=02:30
-BACKUP_KEEP_RECENT=14
+# Only the last 3 stay on the server (each one holds every photo); older ones are on your PC (pull-backups.sh)
+BACKUP_KEEP_RECENT=3
 EOF
 echo "Wrote $ENV_FILE (readable by you only). Save a copy of it in your password manager."
