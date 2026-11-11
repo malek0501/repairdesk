@@ -57,6 +57,8 @@ log('1. operator: wrong code refused, password + one-time code accepted OK');
 
 // 2. Invitation from the console, shown once
 await op.p.fill('#inv-note', `E2E ${stamp}`);
+await op.p.fill('#inv-trial', '10');
+await op.p.fill('#inv-grace', '0');
 await op.p.click('button:has-text("Créer une invitation")');
 const codeEl = op.p.locator('[role=status] .font-mono');
 await codeEl.waitFor({ timeout: 10000 });
@@ -67,6 +69,7 @@ log('2. operator creates an invitation (code shown once) OK');
 // 3. The shop registers with it and starts on a free trial, without any warning banner
 const shop = await open();
 await shop.p.goto(`${BASE}/fr/register?invite=${encodeURIComponent(code)}`);
+const inviteMode = (await shop.p.locator('#inviteCode').count()) > 0; // in open mode the code is not used
 await shop.p.fill('#shopName', shopName); await shop.p.fill('#ownerName', 'Sami Ben Ali');
 await shop.p.fill('#email', shopEmail); await shop.p.fill('#password', 'correct-horse-battery');
 await shop.p.click('button[type=submit]');
@@ -89,6 +92,11 @@ await search.fill(shopName.toLowerCase());
 await op.p.waitForSelector('text=1 sur');
 check((await op.p.locator('ul[aria-label="Liste des boutiques"] > li').count()) === 1, 'search narrows the list to one shop');
 await row.locator('summary').click();
+if (inviteMode) check((await row.textContent()).includes('dès la fin'), 'the invitation terms (read-only right after the trial) were applied to the shop');
+// Terms can be modified later: 7 days of full access after the end
+await row.locator('input[name=graceDays]').fill('7');
+await row.locator('button:text-is("Enregistrer")').click();
+await row.locator('text=7 j après la fin').waitFor({ timeout: 10000 });
 await row.locator('button:has-text("Enregistrer et créer la facture")').click();
 await row.locator('[role=status]:has-text("Enregistré")').waitFor({ timeout: 10000 });
 await op.p.screenshot({ path: `${OUT}/60-admin-console.png`, fullPage: true });

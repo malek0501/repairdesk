@@ -26,7 +26,7 @@ interface Plan {
 }
 
 /** The shops list: a search box that narrows what is shown, and a fixed-height scrolling area so the page stays short. */
-export function AdminShopList({ shops, plans }: { shops: AdminShop[]; plans: Plan[] }) {
+export function AdminShopList({ shops, plans, defaultGrace }: { shops: AdminShop[]; plans: Plan[]; defaultGrace: number }) {
   const [q, setQ] = useState('');
   const shown = useMemo(() => {
     const words = norm(q).split(/\s+/).filter(Boolean);
@@ -81,8 +81,9 @@ export function AdminShopList({ shops, plans }: { shops: AdminShop[]; plans: Pla
                   Inscrite le {day.format(new Date(s.createdAt))}
                   {s.lastActivity ? ` · dernière activité ${fmt.format(new Date(s.lastActivity))}` : ' · aucune activité'}
                   {s.planCode ? ` · formule ${s.planCode}` : ''}
+                  {` · lecture seule ${s.graceDays === 0 ? 'dès la fin' : `${s.graceDays ?? defaultGrace} j après la fin`}`}
                 </p>
-                <ShopActions shopId={s.id} suspended={s.access.state === 'suspended'} plans={plans} />
+                <ShopActions shopId={s.id} suspended={s.access.state === 'suspended'} plans={plans} onTrial={!s.planCode} graceDays={s.graceDays} defaultGrace={defaultGrace} />
               </details>
             </li>
           );

@@ -289,7 +289,21 @@ export const adminPaymentSchema = z.object({
   reference: z.string().trim().max(120).default(''),
   paidAt: z.string().datetime().optional(),
 });
-export const adminInviteSchema = z.object({ note: z.string().trim().max(120).default(''), days: z.number().int().min(1).max(365).default(14) });
+export const adminInviteSchema = z.object({
+  note: z.string().trim().max(120).default(''),
+  /** How long the invitation itself stays valid. */
+  days: z.number().int().min(1).max(365).default(14),
+  /** Free trial given to the shop that uses it; omitted = server default. */
+  trialDays: z.number().int().min(1).max(365).nullish(),
+  /** Days of full access after the period ends before read-only; omitted = server default, 0 = read-only right away. */
+  graceDays: z.number().int().min(0).max(90).nullish(),
+});
+/** Change a shop's terms. trialDays = trial ends in N days from today (0 = now), only while on trial; null = unchanged. */
+export const adminTermsSchema = z.object({
+  trialDays: z.number().int().min(0).max(365).nullish(),
+  graceDays: z.number().int().min(0).max(90).nullish(),
+  note: z.string().trim().max(200).default(''),
+});
 
 // ---------- Quote approval ----------
 

@@ -226,6 +226,47 @@ describe('billing and operator console', () => {
       await http().post(`/api/v1/admin/shops/${uuidv7()}/extend`).set(adminAuth).send({ days: 5 }).expect(404);
     });
 
+    it('the operator chooses the trial length and the read-only delay per shop, and can change them later', async () => {
+      // Per invitation: 10 days of trial, read-only the moment it ends
+      const inv = await http().post('/api/v1/admin/invites').set(adminAuth).send({ note: 'Essai court', days: 7, trialDays: 10, graceDays: 0 }).expect(201);
+      const list = (await http().get('/api/v1/admin/invites').set(adminAuth).expect(200)).body;
+      expect(list.find((i: { id: string }) => i.id === inv.body.id)).toMatchObject({ trialDays: 10, graceDays: 0 });
+      await http().post('/api/v1/admin/invites').set(adminAuth).send({ note: 'x', trialDays: 0 }).expect(400);
+      await http().post('/api/v1/admin/invites').set(adminAuth).send({ note: 'x', graceDays: 91 }).expect(400);
+
+      const shop = await registerShop(app, 'Terms Shop');
+      // The shop is in open registration here: defaults apply (30 days, server grace)
+      expect((await http().get('/api/v1/auth/me').set(shop.auth).expect(200)).body.subscription.daysLeft).toBeGreaterThan(25);
+
+      // Modify: trial ends in 5 days, read-only immediately after
+      await http().post(`/api/v1/admin/shops/${shop.shopId}/terms`).set(adminAuth).send({ trialDays: 5, graceDays: 0, note: 'accord' }).expect(200);
+      let sub = (await http().get('/api/v1/auth/me').set(shop.auth).expect(200)).body.subscription;
+      expect(sub.daysLeft).toBe(5);
+      expect(sub.readOnly).toBe(false);
+
+      // Trial over with grace 0: read-only right away (default grace would have kept full access for 14 days)
+      await setEnd(shop.shopId, -1);
+      sub = (await http().get('/api/v1/auth/me').set(shop.auth).expect(200)).body.subscription;
+      expect(sub).toMatchObject({ state: 'read_only', readOnly: true });
+      await http().post('/api/v1/customers').set(shop.auth).send({ name: 'Client', phone: uniquePhone() }).expect(402);
+
+      // Back to the server default (empty): full access again during the grace period
+      await http().post(`/api/v1/admin/shops/${shop.shopId}/terms`).set(adminAuth).send({ graceDays: null }).expect(200);
+      expect((await http().get('/api/v1/auth/me').set(shop.auth).expect(200)).body.subscription.state).toBe('past_due');
+      await http().post('/api/v1/customers').set(shop.auth).send({ name: 'Client', phone: uniquePhone() }).expect(201);
+
+      // The end of the period only moves while the shop is on its trial; after a payment only the delay can change
+      await http().post(`/api/v1/admin/shops/${shop.shopId}/payments`).set(adminAuth).send({ plan: 'monthly', method: 'cash' }).expect(201);
+      await http().post(`/api/v1/admin/shops/${shop.shopId}/terms`).set(adminAuth).send({ trialDays: 3 }).expect(404);
+      await http().post(`/api/v1/admin/shops/${shop.shopId}/terms`).set(adminAuth).send({ graceDays: 3 }).expect(200);
+      const overview = (await http().get('/api/v1/admin/overview').set(adminAuth).expect(200)).body;
+      expect(overview.shops.find((s: { id: string }) => s.id === shop.shopId).graceDays).toBe(3);
+
+      // The shop itself cannot change it
+      await http().post(`/api/v1/admin/shops/${shop.shopId}/terms`).set(shop.auth).send({ graceDays: 90 }).expect(401);
+      await http().post(`/api/v1/admin/shops/${uuidv7()}/terms`).set(adminAuth).send({ graceDays: 1 }).expect(404);
+    });
+
     it('creates and revokes invitations, and writes everything to the operator audit log', async () => {
       const inv = await http().post('/api/v1/admin/invites').set(adminAuth).send({ note: 'Atelier Test', days: 7 }).expect(201);
       expect(inv.body.code).toMatch(/^[0-9A-Z]{5}-[0-9A-Z]{5}-[0-9A-Z]{5}$/);

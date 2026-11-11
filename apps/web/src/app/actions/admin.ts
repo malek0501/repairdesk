@@ -50,6 +50,19 @@ export async function extendAction(shopId: string, _p: AdminState, form: FormDat
   return run(() => adminApi(`/shops/${shopId}/extend`, { method: 'POST', body: { days: Number(form.get('days')), note: String(form.get('note') ?? '') } }));
 }
 
+const optInt = (v: FormDataEntryValue | null) => {
+  const s = String(v ?? '').trim();
+  return s === '' ? null : Number(s);
+};
+
+/** Change a shop's terms: trial end (days from today, only on trial) and the delay before read-only (empty = default). */
+export async function termsAction(shopId: string, _p: AdminState, form: FormData) {
+  const trialDays = optInt(form.get('trialDays'));
+  const graceDays = optInt(form.get('graceDays'));
+  if ((trialDays !== null && !Number.isInteger(trialDays)) || (graceDays !== null && !Number.isInteger(graceDays))) return { error: 'Nombre de jours invalide' };
+  return run(() => adminApi(`/shops/${shopId}/terms`, { method: 'POST', body: { trialDays, graceDays, note: String(form.get('note') ?? '') } }));
+}
+
 export async function suspendAction(shopId: string, suspend: boolean, _p: AdminState, form: FormData) {
   return run(() => adminApi(`/shops/${shopId}/suspend`, { method: 'POST', body: { suspend, reason: String(form.get('reason') ?? '') } }));
 }
@@ -75,7 +88,7 @@ export async function createInviteAction(_p: AdminState, form: FormData): Promis
   try {
     const r = await adminApi<{ code: string; registerPath: string }>('/invites', {
       method: 'POST',
-      body: { note: String(form.get('note') ?? ''), days: Number(form.get('days') || 14) },
+      body: { note: String(form.get('note') ?? ''), days: Number(form.get('days') || 14), trialDays: optInt(form.get('trialDays')), graceDays: optInt(form.get('graceDays')) },
     });
     revalidatePath('/fr/admin');
     return { ok: true, code: r.code, link: r.registerPath };

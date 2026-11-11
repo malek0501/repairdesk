@@ -100,6 +100,18 @@ describe('invitation-only registration', () => {
     await expect(db(app).withTenant(shop, (c) => c.query('UPDATE shop_invites SET used_at = NULL'))).rejects.toThrow(/permission denied/);
   });
 
+  it('a shop that uses an invitation gets the trial length and read-only delay chosen on it', async () => {
+    const { code } = await createInvite(admin, 'test: custom terms', 7, 10, 0);
+    const res = await http().post('/api/v1/auth/register').send(payload(uniqueEmail('terms'), code)).expect(201);
+    const sub = (await admin.query("SELECT grace_days, current_period_end > now() + interval '9 days' AND current_period_end < now() + interval '11 days' AS ten FROM shop_subscriptions WHERE shop_id = $1", [res.body.shopId])).rows[0];
+    expect(sub).toEqual({ grace_days: 0, ten: true });
+
+    const plain = await createInvite(admin, 'test: default terms', 7);
+    const res2 = await http().post('/api/v1/auth/register').send(payload(uniqueEmail('terms2'), plain.code)).expect(201);
+    const sub2 = (await admin.query("SELECT grace_days, current_period_end > now() + interval '25 days' AS long FROM shop_subscriptions WHERE shop_id = $1", [res2.body.shopId])).rows[0];
+    expect(sub2).toEqual({ grace_days: null, long: true });
+  });
+
   it('stores only a hash, never the code itself', async () => {
     const { code } = await createInvite(admin, 'test: hashed', 7);
     const { rows } = await admin.query("SELECT code_hash FROM shop_invites WHERE note = 'test: hashed'");

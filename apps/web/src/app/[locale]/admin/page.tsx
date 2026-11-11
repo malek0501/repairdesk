@@ -53,7 +53,7 @@ export default async function AdminPage() {
         <p className="mb-4 text-sm text-muted">
           Informations de la boutique uniquement : jamais les clients, réparations, appareils ou messages. Délai de grâce : {o.graceDays} jours.
         </p>
-        <AdminShopList shops={o.shops} plans={o.plans} />
+        <AdminShopList shops={o.shops} plans={o.plans} defaultGrace={o.graceDays} />
       </section>
 
       <section className="glass p-5 sm:p-6" aria-labelledby="inv-h">

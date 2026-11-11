@@ -50,6 +50,8 @@ export interface AdminShop {
   users: number;
   tickets30d: number;
   lastActivity: string | null;
+  /** This shop's own delay before read-only; null = the server default. */
+  graceDays: number | null;
   access: { state: 'trial' | 'active' | 'past_due' | 'read_only' | 'suspended'; readOnly: boolean; daysLeft: number; periodEnd: string };
 }
 
@@ -70,6 +72,8 @@ export interface AdminInvite {
   expiresAt: string;
   shop: string | null;
   createdAt: string;
+  trialDays: number | null;
+  graceDays: number | null;
 }
 export interface AdminAuditRow {
   id: string;

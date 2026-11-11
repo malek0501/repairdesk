@@ -18,6 +18,7 @@ const ACTION: Record<string, string> = {
   'payment.recorded': 'Paiement enregistré',
   'invite.created': 'Invitation créée',
   'invite.revoked': 'Invitation révoquée',
+  'subscription.terms_changed': 'Essai / lecture seule modifiés',
 };
 
 /** Search box + count + fixed-height scrolling area, shared by the invitations and audit lists. */
@@ -66,7 +67,7 @@ export function InviteList({ invites }: { invites: AdminInvite[] }) {
           <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
             <span className="min-w-0">
               <span className="font-semibold">{i.note || '—'}</span>{' '}
-              <span className="text-muted">· expire le {day.format(new Date(i.expiresAt))}{i.shop ? ` · utilisée par ${i.shop}` : ''}</span>
+              <span className="text-muted">· expire le {day.format(new Date(i.expiresAt))} · essai {i.trialDays ?? 'défaut'} j · lecture seule {i.graceDays === null ? 'défaut' : i.graceDays === 0 ? 'dès la fin' : `${i.graceDays} j après`}{i.shop ? ` · utilisée par ${i.shop}` : ''}</span>
             </span>
             <span className="flex items-center gap-3">
               <span className="font-semibold">{INVITE_STATUS[i.status]}</span>

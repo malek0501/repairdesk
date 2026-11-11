@@ -2,7 +2,7 @@
 
 import { AlertCircle, Check, Copy } from 'lucide-react';
 import { useActionState, useState } from 'react';
-import { createInviteAction, extendAction, paymentAction, revokeInviteAction, suspendAction, type AdminState } from '@/app/actions/admin';
+import { createInviteAction, extendAction, paymentAction, revokeInviteAction, suspendAction, termsAction, type AdminState } from '@/app/actions/admin';
 import { SubmitButton } from './submit-button';
 
 const none: AdminState = {};
@@ -32,14 +32,15 @@ interface Plan {
   price_millimes: number;
 }
 
-export function ShopActions({ shopId, suspended, plans }: { shopId: string; suspended: boolean; plans: Plan[] }) {
+export function ShopActions({ shopId, suspended, plans, onTrial, graceDays, defaultGrace }: { shopId: string; suspended: boolean; plans: Plan[]; onTrial: boolean; graceDays: number | null; defaultGrace: number }) {
   const [ext, extAct] = useActionState(extendAction.bind(null, shopId), none);
   const [pay, payAct] = useActionState(paymentAction.bind(null, shopId), none);
+  const [terms, termsAct] = useActionState(termsAction.bind(null, shopId), none);
   const [sus, susAct] = useActionState(suspendAction.bind(null, shopId, !suspended), none);
   const id = (n: string) => `${n}-${shopId}`;
 
   return (
-    <div className="grid gap-6 pt-4 lg:grid-cols-3">
+    <div className="grid gap-6 pt-4 lg:grid-cols-2 xl:grid-cols-4">
       <form action={payAct} className="space-y-3">
         <h4 className="font-semibold">Enregistrer un paiement reçu</h4>
         <div>
@@ -86,6 +87,26 @@ export function ShopActions({ shopId, suspended, plans }: { shopId: string; susp
         <SubmitButton className="btn-ghost">Prolonger</SubmitButton>
       </form>
 
+      <form action={termsAct} className="space-y-3">
+        <h4 className="font-semibold">Essai et lecture seule</h4>
+        {onTrial && (
+          <div>
+            <label htmlFor={id('trial')} className="label">Fin de l’essai dans… jours <span className="text-muted">(à partir d’aujourd’hui, vide = inchangé)</span></label>
+            <input id={id('trial')} name="trialDays" type="number" min={0} max={365} dir="ltr" className="input" placeholder="30" />
+          </div>
+        )}
+        <div>
+          <label htmlFor={id('grace')} className="label">Jours avant la lecture seule, après la fin <span className="text-muted">(0 = tout de suite, vide = {defaultGrace} par défaut)</span></label>
+          <input id={id('grace')} name="graceDays" type="number" min={0} max={90} defaultValue={graceDays ?? ''} dir="ltr" className="input" placeholder={String(defaultGrace)} />
+        </div>
+        <div>
+          <label htmlFor={id('tnote')} className="label">Motif</label>
+          <input id={id('tnote')} name="note" maxLength={200} className="input" />
+        </div>
+        <Feedback s={terms} />
+        <SubmitButton className="btn-ghost">Enregistrer</SubmitButton>
+      </form>
+
       <form action={susAct} className="space-y-3">
         <h4 className="font-semibold">{suspended ? 'Réactiver' : 'Suspendre'}</h4>
         {!suspended && (
@@ -110,14 +131,22 @@ export function InviteForm() {
   const link = state.link && typeof window !== 'undefined' ? `${window.location.origin}/fr${state.link}` : '';
   return (
     <form action={action} className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-        <div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="lg:col-span-1">
           <label htmlFor="inv-note" className="label">Pour qui ?</label>
           <input id="inv-note" name="note" maxLength={120} className="input" placeholder="Atelier Sami, Sfax" />
         </div>
         <div>
-          <label htmlFor="inv-days" className="label">Valable (jours)</label>
+          <label htmlFor="inv-days" className="label">Invitation valable (jours)</label>
           <input id="inv-days" name="days" type="number" min={1} max={365} defaultValue={14} dir="ltr" className="input" />
+        </div>
+        <div>
+          <label htmlFor="inv-trial" className="label">Durée de l’essai (jours) <span className="text-muted">vide = défaut</span></label>
+          <input id="inv-trial" name="trialDays" type="number" min={1} max={365} dir="ltr" className="input" placeholder="30" />
+        </div>
+        <div>
+          <label htmlFor="inv-grace" className="label">Jours avant la lecture seule <span className="text-muted">0 = tout de suite</span></label>
+          <input id="inv-grace" name="graceDays" type="number" min={0} max={90} dir="ltr" className="input" placeholder="défaut" />
         </div>
       </div>
       {state.error && <Feedback s={state} />}

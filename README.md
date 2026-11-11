@@ -88,6 +88,11 @@ Every new shop starts a free trial (`BILLING_TRIAL_DAYS`, default 30). When a pa
 then becomes **read-only**: it can still view, print and download, the public tracking page keeps working, customer messages pause, and the owner can always open the
 Subscription page. Nothing is ever deleted; recording a payment restores everything instantly. A shop cannot change its own subscription (database permissions).
 
+**Trial and read-only terms per shop.** The two defaults above can be overridden for each shop by the operator:
+- on the invitation (console form, or `invites.js create --trial-days 10 --grace-days 0`): trial length and delay before read-only, applied when the shop registers with that invitation (invitation mode);
+- afterwards, on the shop's card in the console ("Essai et lecture seule"): the end of the trial ("in N days from today", only while the shop is on its trial) and the delay before read-only.
+  Delay `0` = read-only the moment the period ends; empty = the server default. Every change is written to the operator audit log.
+
 Payments are recorded by hand for now (cash, transfer, wallet): the operator console creates the invoice (PDF, numbered `RD-YYYY-NNNNNN`) and moves the period end.
 Prices live in the `plans` table (PLACEHOLDERS: 49 TND/month, 490 TND/year; change with `UPDATE plans SET price_millimes = ...`). Amounts are stored in millimes.
 Invoice header (legal name, address, tax id: ask your accountant) comes from `BILLING_ISSUER_NAME` / `BILLING_ISSUER_LINES`; `BILLING_CONTACT` is shown to shops as "how to pay".

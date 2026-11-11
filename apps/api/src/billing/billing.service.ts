@@ -20,21 +20,23 @@ export class BillingService {
 
   /** Starts the free trial. Called inside the registration transaction. */
   async startTrial(c: PoolClient, shopId: string) {
+    // Terms chosen by the operator on the invitation this shop used (none in open registration = server defaults)
+    const terms = (await c.query('SELECT trial_days, grace_days FROM shop_invite_terms($1)', [shopId])).rows[0];
     await c.query(
-      `INSERT INTO shop_subscriptions (shop_id, status, current_period_end) VALUES ($1, 'trial', now() + make_interval(days => $2))`,
-      [shopId, this.config.env.BILLING_TRIAL_DAYS],
+      `INSERT INTO shop_subscriptions (shop_id, status, current_period_end, grace_days) VALUES ($1, 'trial', now() + make_interval(days => $2), $3)`,
+      [shopId, terms?.trial_days ?? this.config.env.BILLING_TRIAL_DAYS, terms?.grace_days ?? null],
     );
   }
 
   /** Subscription of the tenant whose transaction `c` is. A shop without a row is treated as expired, never as free. */
   async current(c: PoolClient): Promise<SubscriptionView> {
-    const { rows } = await c.query('SELECT status, plan_code, current_period_end, suspended_reason FROM shop_subscriptions');
+    const { rows } = await c.query('SELECT status, plan_code, current_period_end, suspended_reason, grace_days FROM shop_subscriptions');
     const r = rows[0];
     if (!r) {
       return { ...accessState({ status: 'cancelled', currentPeriodEnd: new Date(0) }, 0), status: 'cancelled', planCode: null, suspendedReason: null };
     }
     return {
-      ...accessState({ status: r.status, currentPeriodEnd: r.current_period_end }, this.graceDays),
+      ...accessState({ status: r.status, currentPeriodEnd: r.current_period_end }, r.grace_days ?? this.graceDays),
       status: r.status,
       planCode: r.plan_code,
       suspendedReason: r.suspended_reason,

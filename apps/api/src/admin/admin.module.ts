@@ -24,6 +24,7 @@ import {
   adminLoginSchema,
   adminPaymentSchema,
   adminSuspendSchema,
+  adminTermsSchema,
   normalizeInviteCode,
   type AdminLoginInput,
 } from '@repairdesk/shared';
@@ -120,7 +121,8 @@ export class AdminService {
       users: r.users_count,
       tickets30d: r.tickets_30d,
       lastActivity: r.last_activity,
-      access: accessState({ status: r.status, currentPeriodEnd: r.current_period_end }, grace),
+      graceDays: r.grace_days as number | null,
+      access: accessState({ status: r.status, currentPeriodEnd: r.current_period_end }, r.grace_days ?? grace),
     }));
     const plans = (await this.q('SELECT code, name, months, price_millimes FROM plans WHERE active ORDER BY months')).rows;
     return { kpis, shops, plans, graceDays: grace };
@@ -145,6 +147,12 @@ export class AdminService {
     return this.wrap(async () => ({ periodEnd: (await this.q('SELECT admin_extend($1,$2,$3,$4) AS e', [admin.adminId, shopId, days, note])).rows[0].e }));
   }
 
+  setTerms(admin: AdminRequestUser, shopId: string, trialDays: number | null, graceDays: number | null, note: string) {
+    return this.wrap(async () => ({
+      periodEnd: (await this.q('SELECT admin_set_terms($1,$2,$3,$4,$5) AS e', [admin.adminId, shopId, trialDays, graceDays, note])).rows[0].e,
+    }));
+  }
+
   suspend(admin: AdminRequestUser, shopId: string, suspend: boolean, reason: string) {
     return this.wrap(async () => {
       await this.q('SELECT admin_set_suspended($1,$2,$3,$4)', [admin.adminId, shopId, suspend, reason]);
@@ -165,14 +173,14 @@ export class AdminService {
   }
 
   async invites() {
-    return (await this.q('SELECT * FROM admin_list_invites()')).rows.map((i) => ({ id: i.id, note: i.note, status: i.status, expiresAt: i.expires_at, shop: i.shop_name, createdAt: i.created_at }));
+    return (await this.q('SELECT * FROM admin_list_invites()')).rows.map((i) => ({ id: i.id, note: i.note, status: i.status, expiresAt: i.expires_at, shop: i.shop_name, createdAt: i.created_at, trialDays: i.trial_days as number | null, graceDays: i.grace_days as number | null }));
   }
 
-  async createInvite(admin: AdminRequestUser, note: string, days: number) {
+  async createInvite(admin: AdminRequestUser, note: string, days: number, trialDays: number | null, graceDays: number | null) {
     const bytes = randomBytes(15);
     const chars = Array.from(bytes, (b) => ALPHABET[b % 32]);
     const code = [0, 5, 10].map((i) => chars.slice(i, i + 5).join('')).join('-');
-    const id = (await this.q('SELECT admin_create_invite($1,$2,$3,$4) AS id', [admin.adminId, sha256(normalizeInviteCode(code)), note, days])).rows[0].id;
+    const id = (await this.q('SELECT admin_create_invite($1,$2,$3,$4,$5,$6) AS id', [admin.adminId, sha256(normalizeInviteCode(code)), note, days, trialDays, graceDays])).rows[0].id;
     // Shown once, here: only its hash is stored.
     return { id, code, registerPath: `/register?invite=${code}` };
   }
@@ -236,6 +244,13 @@ export class AdminController {
 
   @UseGuards(AdminGuard)
   @HttpCode(200)
+  @Post('shops/:id/terms')
+  terms(@CurrentAdmin() a: AdminRequestUser, @Param('id', new ParseUuidPipe()) id: string, @Body(new ZodValidationPipe(adminTermsSchema)) b: { trialDays?: number | null; graceDays?: number | null; note: string }) {
+    return this.admin.setTerms(a, id, b.trialDays ?? null, b.graceDays ?? null, b.note);
+  }
+
+  @UseGuards(AdminGuard)
+  @HttpCode(200)
   @Post('shops/:id/suspend')
   suspend(@CurrentAdmin() a: AdminRequestUser, @Param('id', new ParseUuidPipe()) id: string, @Body(new ZodValidationPipe(adminSuspendSchema)) b: { suspend: boolean; reason: string }) {
     return this.admin.suspend(a, id, b.suspend, b.reason);
@@ -261,8 +276,8 @@ export class AdminController {
 
   @UseGuards(AdminGuard)
   @Post('invites')
-  createInvite(@CurrentAdmin() a: AdminRequestUser, @Body(new ZodValidationPipe(adminInviteSchema)) b: { note: string; days: number }) {
-    return this.admin.createInvite(a, b.note, b.days);
+  createInvite(@CurrentAdmin() a: AdminRequestUser, @Body(new ZodValidationPipe(adminInviteSchema)) b: { note: string; days: number; trialDays?: number | null; graceDays?: number | null }) {
+    return this.admin.createInvite(a, b.note, b.days, b.trialDays ?? null, b.graceDays ?? null);
   }
 
   @UseGuards(AdminGuard)
