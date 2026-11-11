@@ -27,6 +27,14 @@ Containers run as non-root with a read-only filesystem, dropped capabilities and
 
 Local development keeps using the host: `npm run db:up` starts only Postgres (published on :5432 via `docker-compose.dev.yml`).
 
+### Deploying to a server
+Step-by-step guide (French): [docs/deploiement-azure.md](docs/deploiement-azure.md), written for a small Azure VM and reusable for any
+Ubuntu 24.04 server. In short: the `Images` workflow publishes `ghcr.io/<owner>/repairdesk-{api,web,backup}` after CI passes on `main`;
+on the server, `infra/deploy/server-setup.sh` (Docker, swap, firewall, automatic security updates) runs once, `infra/deploy/new-env.sh`
+writes `.env` with fresh secrets and the image names (`API_IMAGE`, `WEB_IMAGE`, `BACKUP_IMAGE`), and `infra/deploy/update.sh` pulls and
+restarts. `docker-compose.small.yml` caps Postgres and Node memory for 1-2 GB machines (the whole stack measured ~300 MB).
+`infra/deploy/pull-backups.sh` copies the encrypted backups to your own computer (off-site copy).
+
 ## Continuous integration (GitHub Actions)
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request:
 

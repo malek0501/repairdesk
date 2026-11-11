@@ -1,0 +1,189 @@
+# Mettre RepairDesk en ligne sur une VM Azure (démarrage)
+
+Ce guide met l'application en ligne sur une petite machine virtuelle Azure, le temps de préparer le serveur en Tunisie.
+Les mêmes étapes (à partir de l'étape 5) servent telles quelles pour n'importe quel serveur Ubuntu, y compris le futur
+serveur tunisien.
+
+Durée : environ 1 heure la première fois.
+
+> **À savoir avant de commencer**
+> - L'offre « Azure for Students » est prévue pour apprendre, tester et faire des démonstrations, pas pour un service
+>   commercial. Utilisez-la pour le démarrage et le pilote (idéalement gratuit pour les boutiques), puis passez au
+>   serveur tunisien. Lisez les conditions de l'offre.
+> - Une VM B1s (1 Go de mémoire) suffit pour démarrer : mesuré à environ 300 Mo pour toute l'application, plus le
+>   système. Comptez 3 à 5 boutiques. Au-delà, agrandissez la VM (étape 11).
+> - Les sauvegardes doivent aussi être copiées HORS d'Azure (étape 9). Si l'abonnement étudiant est coupé ou expire,
+>   tout ce qui est dans Azure devient inaccessible.
+
+---
+
+## 1. Sur votre PC : la clé des sauvegardes (une seule fois)
+
+Les sauvegardes sont chiffrées. Créez la paire de clés **sur votre PC**, jamais sur le serveur :
+
+```bash
+docker run --rm --entrypoint age-keygen repairdesk-backup:local > backup-key.txt
+grep "public key" backup-key.txt
+```
+
+- La ligne `# public key: age1...` est la **clé publique** : elle ira sur le serveur.
+- Le fichier `backup-key.txt` est la **clé privée** : rangez-le dans un gestionnaire de mots de passe et sur une clé
+  USB. Sans elle, personne ne peut relire les sauvegardes, vous non plus. Ne la mettez jamais sur le serveur.
+
+## 2. Sur votre PC : une clé SSH pour se connecter au serveur
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/repairdesk -C repairdesk
+cat ~/.ssh/repairdesk.pub     # à coller dans Azure à l'étape 4
+```
+
+## 3. Sur GitHub : les images de l'application
+
+La petite VM ne peut pas fabriquer l'application (il faut plus de mémoire). GitHub la fabrique et la publie :
+
+1. Chaque `git push` sur `main` lance la CI, puis le workflow **Images** qui publie
+   `ghcr.io/malek0501/repairdesk-api`, `-web` et `-backup`. Vérifiez dans l'onglet **Actions** que « Images » est vert
+   (vous pouvez aussi le lancer à la main : Actions > Images > Run workflow).
+2. Le dépôt est privé, donc les images aussi. Le serveur aura besoin d'un jeton en lecture seule :
+   GitHub > Settings > Developer settings > Personal access tokens > **Tokens (classic)** > Generate new token,
+   cochez **uniquement `read:packages`**, expiration 90 jours. Gardez le jeton pour l'étape 7.
+
+## 4. Sur Azure : créer la VM
+
+Portail Azure > **Machines virtuelles** > Créer :
+
+| Champ | Valeur |
+|---|---|
+| Région | **France Central** (ou Italy North : les plus proches de la Tunisie) |
+| Image | **Ubuntu Server 24.04 LTS – x64** |
+| Taille | **Standard_B1s** (vérifiez la mention « éligible aux services gratuits ») |
+| Authentification | Clé publique SSH, nom d'utilisateur `azureuser`, collez `repairdesk.pub` |
+| Ports entrants | SSH (22), HTTP (80), HTTPS (443) |
+| Disque | SSD Standard, 64 Go |
+
+Après la création :
+
+- **Adresse fixe** : ressource « Adresse IP publique » > Configuration > Affectation **Statique**.
+- **Nom DNS gratuit** : même écran, « Étiquette de nom DNS », par ex. `repairdesk-pilote`. Vous obtenez
+  `repairdesk-pilote.francecentral.cloudapp.azure.com`, utilisable tout de suite avec HTTPS. Si vous avez votre propre
+  domaine, créez plutôt un enregistrement DNS `A` vers l'IP de la VM.
+- **Limiter SSH à votre IP** : Réseau > règle SSH > Source : « Mon adresse IP ». (À refaire si votre IP change.)
+- **Alertes de budget** : Gestion des coûts > Budgets > Ajouter : montant 100 $, alertes à 25 %, 50 % et 75 % par
+  e-mail. Vous ne serez jamais surpris.
+
+## 5. Sur votre PC : envoyer les fichiers au serveur
+
+Dans Git Bash, depuis le dossier du projet (remplacez `IP` par l'adresse de la VM) :
+
+```bash
+ssh -i ~/.ssh/repairdesk azureuser@IP 'mkdir -p ~/setup'
+scp -i ~/.ssh/repairdesk infra/deploy/server-setup.sh azureuser@IP:~/setup/
+ssh -i ~/.ssh/repairdesk azureuser@IP 'sudo bash ~/setup/server-setup.sh'
+```
+
+Le script installe Docker, ajoute 2 Go de swap, active les mises à jour de sécurité automatiques et le pare-feu
+(SSH, HTTP, HTTPS seulement), et prépare `/opt/repairdesk`. Ensuite :
+
+```bash
+scp -i ~/.ssh/repairdesk docker-compose.yml docker-compose.small.yml infra/deploy/update.sh infra/deploy/new-env.sh azureuser@IP:/opt/repairdesk/
+scp -i ~/.ssh/repairdesk infra/caddy/Caddyfile azureuser@IP:/opt/repairdesk/infra/caddy/
+```
+
+## 6. Sur le serveur : la configuration (.env)
+
+```bash
+ssh -i ~/.ssh/repairdesk azureuser@IP
+cd /opt/repairdesk
+bash new-env.sh repairdesk-pilote.francecentral.cloudapp.azure.com age1VOTRE_CLE_PUBLIQUE "+216 XX XXX XXX" malek0501
+```
+
+Le fichier `.env` contient des secrets générés au hasard. **Copiez son contenu dans votre gestionnaire de mots de passe**
+(`cat .env`) : sans eux, les données chiffrées et les sessions ne peuvent pas être reprises sur un autre serveur.
+
+## 7. Sur le serveur : démarrer
+
+```bash
+echo "VOTRE_JETON_GITHUB" | docker login ghcr.io -u malek0501 --password-stdin
+bash update.sh
+```
+
+Au premier démarrage, la base de données est créée et préparée automatiquement, et Caddy obtient le certificat HTTPS
+(quelques secondes à une minute). Ouvrez `https://repairdesk-pilote.francecentral.cloudapp.azure.com` : la page
+d'accueil doit s'afficher avec le cadenas.
+
+## 8. Sur le serveur : votre compte opérateur et les premières invitations
+
+```bash
+docker compose run --rm migrate node dist/cli/admins.js create --email vous@exemple.tn --name "Votre Nom"
+```
+
+Le mot de passe et le code 2FA ne sont affichés **qu'une fois** : ajoutez le code à votre application
+d'authentification et notez le mot de passe. Puis connectez-vous sur `/fr/admin/login` et créez les invitations
+des boutiques (durée d'essai, jours avant lecture seule).
+
+## 9. Les sauvegardes, copiées chez vous
+
+Le serveur fait une sauvegarde chiffrée chaque nuit à 02:30. Faites-en une tout de suite pour vérifier :
+
+```bash
+docker compose exec backup backup.sh
+```
+
+Puis, **sur votre PC**, déclarez le serveur une fois pour toutes dans `~/.ssh/config` :
+
+```
+Host repairdesk
+  HostName IP
+  User azureuser
+  IdentityFile ~/.ssh/repairdesk
+```
+
+et copiez les sauvegardes (chiffrées) dans OneDrive :
+
+```bash
+bash infra/deploy/pull-backups.sh repairdesk "$HOME/OneDrive/RepairDesk-sauvegardes"
+```
+
+Planifiez cette commande chaque matin (Planificateur de tâches Windows > Créer une tâche de base > Programme :
+`C:\Program Files\Git\bin\bash.exe`, arguments : `-lc "bash /c/Users/<vous>/OneDrive/Bureau/majd/infra/deploy/pull-backups.sh repairdesk /c/Users/<vous>/OneDrive/RepairDesk-sauvegardes"`).
+
+Une fois par mois, vérifiez qu'une sauvegarde se restaure (section « Backups » du README, avec votre clé privée).
+
+## 10. Mettre à jour l'application
+
+Après chaque modification poussée sur GitHub (CI verte, puis « Images » verte) :
+
+```bash
+ssh repairdesk 'bash /opt/repairdesk/update.sh'
+```
+
+Les migrations de base de données s'appliquent toutes seules. Pour revenir à une version précédente, remplacez
+`latest` par le tag de la version (les 12 premiers caractères du commit) dans `.env`, puis relancez `update.sh`.
+
+## 11. Quand les boutiques augmentent
+
+| Boutiques | Taille de VM | Commande de mise à jour |
+|---|---|---|
+| 1 à 5 | B1s (1 Go) | `bash update.sh` |
+| jusqu'à ~10 | B1ms (2 Go) | `bash update.sh` |
+| jusqu'à ~30 | B2s (4 Go) | `SMALL=0 bash update.sh` |
+
+Agrandir : portail Azure > VM > Taille > choisir > Redimensionner (la VM redémarre, les données restent). Surveillez
+le budget : une B2s consomme le crédit en 2 à 3 mois environ.
+
+Pour voir l'état : `docker compose ps` et `free -h` sur le serveur.
+
+## 12. Passer au serveur tunisien
+
+1. Préparez le nouveau serveur avec les étapes 5 à 7, **en recopiant le même `.env`** (mêmes secrets), avec la
+   nouvelle adresse dans `SITE_ADDRESS` et `PUBLIC_WEB_URL`.
+2. Prévenez les boutiques d'une courte coupure. Sur Azure : `docker compose exec backup backup.sh`, puis récupérez
+   la sauvegarde (étape 9).
+3. Sur le nouveau serveur, restaurez-la (README, section « Backups », restauration).
+4. Changez le DNS vers le nouveau serveur, vérifiez que tout marche, puis **supprimez la VM Azure** et ses disques
+   (les données des clients ne doivent pas rester derrière).
+
+Attention : les liens de suivi déjà envoyés aux clients contiennent l'adresse du site. Si l'adresse change (par
+exemple de `…cloudapp.azure.com` vers votre domaine), les anciens liens ne marcheront plus. Pour l'éviter, utilisez
+dès le début votre propre domaine (par ex. `app.votredomaine.tn`), qu'il suffira de faire pointer vers le nouveau
+serveur.

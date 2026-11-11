@@ -76,7 +76,7 @@ services:
   # One-shot job: applies SQL migrations (as the owner) and creates/updates the restricted app role.
   migrate:
     build: { context: ., dockerfile: apps/api/Dockerfile }
-    image: repairdesk-api:local
+    image: ${API_IMAGE:-repairdesk-api:local}
     command: ["node", "dist/database/migrate-cli.js"]
     environment:
       DATABASE_URL: postgres://repairdesk_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/repairdesk
@@ -93,7 +93,7 @@ services:
 
   api:
     <<: *hardening
-    image: repairdesk-api:local
+    image: ${API_IMAGE:-repairdesk-api:local}
     build: { context: ., dockerfile: apps/api/Dockerfile }
     environment: *api-env
     volumes:
@@ -103,7 +103,7 @@ services:
 
   web:
     <<: *hardening
-    image: repairdesk-web:local
+    image: ${WEB_IMAGE:-repairdesk-web:local}
     build: { context: ., dockerfile: apps/web/Dockerfile }
     environment:
       API_URL: http://api:3001/api/v1
@@ -137,7 +137,7 @@ services:
   # PUBLIC key: even if the server is stolen, old backups cannot be decrypted without the private key you keep offline.
   backup:
     build: { context: ., dockerfile: infra/backup/Dockerfile }
-    image: repairdesk-backup:local
+    image: ${BACKUP_IMAGE:-repairdesk-backup:local}
     restart: unless-stopped
     logging: *logging
     environment:
@@ -178,7 +178,7 @@ services:
   # Disaster-recovery tool, NOT started by `up`. Replaces the live data with a backup (README "Backups").
   restore:
     profiles: ["tools"]
-    image: repairdesk-backup:local
+    image: ${BACKUP_IMAGE:-repairdesk-backup:local}
     entrypoint: ["restore.sh"]
     user: "0:0"
     environment:

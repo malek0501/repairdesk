@@ -1,0 +1,25 @@
+# Overlay for SMALL servers (1-2 GB of RAM, e.g. the Azure B1s/B1ms used to start).
+#   docker compose -f docker-compose.yml -f docker-compose.small.yml up -d --no-build
+# Keeps every container's memory modest so the whole stack fits next to the OS. Remove it on a server with 4 GB or more.
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=256MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=40
+
+  api:
+    environment:
+      NODE_OPTIONS: --max-old-space-size=256
+
+  web:
+    environment:
+      NODE_OPTIONS: --max-old-space-size=256
