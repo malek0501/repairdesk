@@ -124,3 +124,14 @@ export async function decideQuoteByStaffAction(locale: string, ticketId: string,
   revalidatePath(`/${locale}/board`);
   return { ok: true };
 }
+
+/** The shop pressed "Open WhatsApp": keep a trace in the repair history (we cannot know whether Send was pressed). */
+export async function markWhatsappOpened(locale: string, ticketId: string, event: string): Promise<void> {
+  if (!isLocale(locale)) return;
+  try {
+    await api(`/notifications/whatsapp/${encodeURIComponent(ticketId)}/opened`, { method: 'POST', body: { event } });
+  } catch (err) {
+    unstable_rethrow(err);
+  }
+  revalidatePath(`/${locale}/tickets/${ticketId}`);
+}

@@ -10,6 +10,9 @@ const envSchema = z.object({
   DATA_ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, 'DATA_ENCRYPTION_KEY must be 64 hex characters'),
   // 'console' records messages in memory/logs and NEVER contacts customers. Use 'live' in production.
   NOTIFY_DRIVER: z.enum(['console', 'live']).default('console'),
+  // Whether NEW shops start with automatic customer messages on. In production without a real SMS/WhatsApp provider set
+  // this to false: shops then send from their own WhatsApp with the "Notify on WhatsApp" buttons.
+  NOTIFY_DEFAULT_AUTOMATIC: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   NOTIFICATIONS_WORKER_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   TWILIO_ACCOUNT_SID: z.string().optional(),
   TWILIO_AUTH_TOKEN: z.string().optional(),

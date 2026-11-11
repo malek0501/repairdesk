@@ -16,6 +16,9 @@ x-api-env: &api-env
   CORS_ORIGINS: ${PUBLIC_WEB_URL:-http://localhost}
   NOTIFY_DRIVER: ${NOTIFY_DRIVER:-console}
   NOTIFICATIONS_WORKER_ENABLED: "true"
+  # New shops start with automatic messages OFF until a real SMS/WhatsApp provider is connected: they notify customers
+  # with the "Notify on WhatsApp" buttons from their own number instead (set to true once NOTIFY_DRIVER=live works)
+  NOTIFY_DEFAULT_AUTOMATIC: ${NOTIFY_DEFAULT_AUTOMATIC:-false}
   AUTH_RATE_LIMIT_PER_MIN: ${AUTH_RATE_LIMIT_PER_MIN:-10}
   # invite = only holders of a single-use code can create a shop (default); open = anyone can
   REGISTRATION_MODE: ${REGISTRATION_MODE:-invite}

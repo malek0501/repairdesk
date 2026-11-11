@@ -8,6 +8,19 @@ export const LOCALE_LABEL: Record<Locale, string> = { fr: 'Français', ar: 'ال
 const en = {
   appName: 'RepairDesk',
   nav: { board: 'Board', newRepair: 'New repair', newShort: 'New', customers: 'Customers', settings: 'Settings', logout: 'Log out' },
+  wa: {
+    title: 'Notify on WhatsApp',
+    intro: 'Opens WhatsApp from your own number with the message already written. You only press Send.',
+    events: { ticket_received: 'Repair received', awaiting_approval: 'Quote to approve', awaiting_parts: 'Waiting for a part', ready: 'Ready for pickup' },
+    open: 'Open WhatsApp',
+    suggested: 'Suggested now',
+    invalid: 'This customer’s number is not in international format (+216…). Fix it on the customer page to use WhatsApp.',
+    optedOut: 'This customer asked not to receive messages.',
+    opened: 'WhatsApp opened for "{event}"',
+    history: 'Message opened: {event}',
+    manual: 'Automatic messages are off: use the WhatsApp buttons on each repair to notify your customers.',
+    eventsLog: { quote_proposed: 'New price proposed to the customer', quote_accepted: 'The customer accepted the new price', quote_declined: 'The customer declined the new price' },
+  },
   quote: {
     title: 'Price approval',
     propose: 'Ask the customer to approve a price',
@@ -348,6 +361,19 @@ type Dict = typeof en;
 const fr: Dict = {
   appName: 'RepairDesk',
   nav: { board: 'Tableau', newRepair: 'Nouvelle réparation', newShort: 'Nouveau', customers: 'Clients', settings: 'Réglages', logout: 'Se déconnecter' },
+  wa: {
+    title: 'Prévenir sur WhatsApp',
+    intro: 'Ouvre WhatsApp depuis votre propre numéro avec le message déjà écrit. Il ne reste qu’à appuyer sur Envoyer.',
+    events: { ticket_received: 'Réparation reçue', awaiting_approval: 'Devis à approuver', awaiting_parts: 'En attente d’une pièce', ready: 'Prêt à récupérer' },
+    open: 'Ouvrir WhatsApp',
+    suggested: 'Conseillé maintenant',
+    invalid: 'Le numéro de ce client n’est pas au format international (+216…). Corrigez-le sur sa fiche pour utiliser WhatsApp.',
+    optedOut: 'Ce client a demandé à ne pas recevoir de messages.',
+    opened: 'WhatsApp ouvert pour « {event} »',
+    history: 'Message ouvert : {event}',
+    manual: 'Les messages automatiques sont désactivés : utilisez les boutons WhatsApp de chaque réparation pour prévenir vos clients.',
+    eventsLog: { quote_proposed: 'Nouveau prix proposé au client', quote_accepted: 'Le client a accepté le nouveau prix', quote_declined: 'Le client a refusé le nouveau prix' },
+  },
   quote: {
     title: 'Accord sur le prix',
     propose: 'Demander au client d’approuver un prix',
@@ -686,6 +712,19 @@ const fr: Dict = {
 const ar: Dict = {
   appName: 'RepairDesk',
   nav: { board: 'اللوحة', newRepair: 'إصلاح جديد', newShort: 'جديد', customers: 'العملاء', settings: 'الإعدادات', logout: 'تسجيل الخروج' },
+  wa: {
+    title: 'إشعار عبر واتساب',
+    intro: 'يفتح واتساب من رقمك الخاص والرسالة جاهزة. يكفي أن تضغط إرسال.',
+    events: { ticket_received: 'تم استلام الجهاز', awaiting_approval: 'عرض سعر للموافقة', awaiting_parts: 'بانتظار قطعة', ready: 'جاهز للاستلام' },
+    open: 'فتح واتساب',
+    suggested: 'مقترح الآن',
+    invalid: 'رقم هذا العميل ليس بالصيغة الدولية (+216…). صحّحه في صفحة العميل لاستعمال واتساب.',
+    optedOut: 'طلب هذا العميل عدم تلقي الرسائل.',
+    opened: 'تم فتح واتساب لـ «{event}»',
+    history: 'تم فتح رسالة: {event}',
+    manual: 'الرسائل التلقائية متوقفة: استعمل أزرار واتساب في كل إصلاح لإشعار عملائك.',
+    eventsLog: { quote_proposed: 'تم اقتراح سعر جديد على العميل', quote_accepted: 'وافق العميل على السعر الجديد', quote_declined: 'رفض العميل السعر الجديد' },
+  },
   quote: {
     title: 'الموافقة على السعر',
     propose: 'اطلب من العميل الموافقة على سعر',

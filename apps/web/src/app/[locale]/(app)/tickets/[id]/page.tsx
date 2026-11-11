@@ -6,10 +6,11 @@ import { CopyLink } from '@/components/copy-link';
 import { PasscodeReveal } from '@/components/passcode-reveal';
 import { PhotoGallery } from '@/components/photo-gallery';
 import { PriceCard } from '@/components/price-form';
+import { WhatsappPanel } from '@/components/whatsapp-panel';
 import { QuotePanel } from '@/components/quote-panel';
 import { StatusBadge } from '@/components/status-badge';
 import { TicketActions } from '@/components/ticket-actions';
-import { api, ApiError, type Me, type NotificationItem, type PhotoItem, type TicketDetail } from '@/lib/api';
+import { api, ApiError, type Me, type NotificationItem, type PhotoItem, type TicketDetail, type WhatsappLinks } from '@/lib/api';
 import { fromMinorUnits } from '@/lib/countries';
 import { fill, getDict, isLocale } from '@/lib/i18n';
 
@@ -44,10 +45,11 @@ export default async function TicketPage({ params }: { params: Promise<{ locale:
     if (err instanceof ApiError && (err.status === 404 || err.status === 400)) notFound();
     throw err;
   }
-  const [me, photos, messages] = await Promise.all([
+  const [me, photos, messages, whatsapp] = await Promise.all([
     api<Me>('/auth/me'),
     api<PhotoItem[]>(`/tickets/${id}/photos`),
     api<{ items: NotificationItem[] }>(`/notifications?ticketId=${id}&limit=10`),
+    api<WhatsappLinks>(`/notifications/whatsapp/${id}`),
   ]);
 
   const fmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: me.shop.timezone });
@@ -57,7 +59,11 @@ export default async function TicketPage({ params }: { params: Promise<{ locale:
   const at = PROGRESS[ticket.status] ?? 0;
 
   const eventText = (e: TicketDetail['events'][number]) =>
-    e.type === 'created' ? t.detail.evCreated : e.type === 'status_changed' ? fill(t.detail.evMoved, { status: t.status[e.to_status ?? ''] ?? '' }) : t.detail.evUpdated;
+    e.type === 'created' ? t.detail.evCreated
+      : e.type === 'status_changed' ? fill(t.detail.evMoved, { status: t.status[e.to_status ?? ''] ?? '' })
+      : e.type === 'whatsapp_opened' ? fill(t.wa.history, { event: t.wa.events[e.note as keyof typeof t.wa.events] ?? '' })
+      : e.type in t.wa.eventsLog ? t.wa.eventsLog[e.type as keyof typeof t.wa.eventsLog]
+      : t.detail.evUpdated;
   const msgLabel: Record<string, string> = { sent: t.detail.msgSent, pending: t.detail.msgPending, sending: t.detail.msgPending, failed: t.detail.msgFailed, skipped: t.detail.msgSkipped };
 
   return (
@@ -100,6 +106,12 @@ export default async function TicketPage({ params }: { params: Promise<{ locale:
           {(open || ticket.quotes.length > 0) && (
             <Card title={t.quote.title} Icon={BadgeDollarSign} className="order-2">
               <QuotePanel ticketId={ticket.id} status={ticket.status} quotes={ticket.quotes} currency={me.shop.currency} timeZone={me.shop.timezone} locale={locale} t={t} canWrite={canWrite && open} />
+            </Card>
+          )}
+
+          {canWrite && open && (
+            <Card title={t.wa.title} Icon={MessageCircle} className="order-3">
+              <WhatsappPanel ticketId={ticket.id} status={ticket.status} data={whatsapp} locale={locale} t={t} />
             </Card>
           )}
 

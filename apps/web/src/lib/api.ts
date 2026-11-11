@@ -88,6 +88,13 @@ export interface BillingOverview {
   graceDays: number;
 }
 
+export interface WhatsappLinks {
+  phone: string;
+  valid: boolean;
+  optedOut: boolean;
+  links: Array<{ event: 'ticket_received' | 'awaiting_approval' | 'awaiting_parts' | 'ready'; body: string; url: string }>;
+}
+
 export interface Me {
   subscription: Subscription;
   user: { id: string; name: string; email: string; role: 'owner' | 'manager' | 'technician' | 'cashier' };

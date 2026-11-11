@@ -141,6 +141,14 @@ Printed in the SHOP's language (fr / ar / en) with an embedded Arabic + Latin fo
 
 - Staff management: owner adds members, changes roles, disables/restores access, sets a new password. Everyone can change their own password (other devices are signed out). The owner account cannot be modified by anyone.
 
+- Notify on WhatsApp (from the shop's own number): each repair page has a "Notify on WhatsApp" card with the four messages
+  (received, quote to approve, waiting for a part, ready). Each button is a plain `wa.me` link that opens WhatsApp with the
+  text already written (customer name, tracking link, proposed price); the shop only presses Send. We send nothing ourselves,
+  so there is nothing to connect and no risk for the shop's number. Opening a message is recorded in the repair history and
+  audit log (we cannot know whether Send was pressed). `NOTIFY_DEFAULT_AUTOMATIC` (default `false` in docker-compose) decides
+  whether new shops start with automatic messages on; keep it `false` until a real SMS/WhatsApp provider is connected, so
+  nothing shows "sent" when it was not. Planned next: official per-shop WhatsApp Cloud API (each shop with its own credentials).
+
 ## Known limitations
 - Settings: shop name/country/currency are read-only. A disabled member or a changed role takes full effect within the access-token lifetime (15 min), because tokens are stateless.
 - WhatsApp free-text only works inside the 24h window; production needs Meta-approved template messages. Live Twilio/WhatsApp

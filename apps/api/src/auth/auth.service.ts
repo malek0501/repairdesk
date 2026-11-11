@@ -62,8 +62,8 @@ export class AuthService {
     try {
       return await this.db.withTenant(shopId, async (c) => {
         await c.query(
-          `INSERT INTO shops (id, name, country, currency, locale, timezone) VALUES ($1,$2,$3,$4,$5,$6)`,
-          [shopId, input.shopName, input.country, input.currency, input.locale, input.timezone],
+          `INSERT INTO shops (id, name, country, currency, locale, timezone, settings) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [shopId, input.shopName, input.country, input.currency, input.locale, input.timezone, JSON.stringify({ notifications: { enabled: this.config.env.NOTIFY_DEFAULT_AUTOMATIC } })],
         );
         await c.query(
           `INSERT INTO users (id, shop_id, name, email, password_hash, role) VALUES ($1,$2,$3,$4,$5,'owner')`,

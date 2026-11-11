@@ -15,6 +15,7 @@ export function NotificationSettingsForm({ settings, locale, t, disabled }: { se
 
   return (
     <form action={action} className="space-y-6">
+      {!settings.enabled && <p className="rounded-2xl p-3.5 text-sm font-medium" style={{ background: 'var(--primary-soft)' }}>{t.wa.manual}</p>}
       <fieldset disabled={disabled} className="space-y-6 disabled:opacity-60">
         <label className="flex cursor-pointer items-start justify-between gap-4">
           <span>
