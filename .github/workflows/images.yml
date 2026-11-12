@@ -33,7 +33,7 @@ jobs:
           - name: backup
             dockerfile: infra/backup/Dockerfile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # the commit that passed CI (not whatever is on main now)
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
