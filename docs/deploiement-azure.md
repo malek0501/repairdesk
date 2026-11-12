@@ -172,6 +172,30 @@ Planifiez cette commande chaque matin (Planificateur de tâches Windows > Créer
 
 Une fois par mois, vérifiez qu'une sauvegarde se restaure (section « Backups » du README, avec votre clé privée).
 
+### Être prévenu quand quelque chose ne va pas (monitoring)
+
+Trois niveaux, tous gratuits :
+
+1. **Le serveur se surveille lui-même** (installé par `deploy.sh`) : toutes les 5 minutes, `watchdog.sh` vérifie le
+   disque, la mémoire, chaque service, la réponse du site et la date d'expiration du certificat HTTPS. Il envoie un
+   e-mail à `ALERT_EMAIL` (dans `.env`) quand un problème apparaît, toutes les 6 heures tant qu'il dure, et quand il
+   est résolu. Tester : `ssh repairdesk 'bash /opt/repairdesk/watchdog.sh --test'`.
+2. **Un service externe vérifie que le site répond** (s'il tombe, ou si tout le serveur est éteint) :
+   [UptimeRobot](https://uptimerobot.com) > Add New Monitor > HTTP(s), URL `https://votre-site/healthz`, toutes les
+   5 minutes, alerte par e-mail (et Telegram si vous voulez). `/healthz` répond « ok » seulement si l'API **et** la
+   base de données fonctionnent.
+3. **Être prévenu si le serveur ne donne plus de nouvelles** ou si une sauvegarde manque :
+   [healthchecks.io](https://healthchecks.io), créez deux « checks » :
+   - « watchdog » : période 5 minutes, délai de grâce 15 minutes ;
+   - « sauvegarde » : période 1 jour, délai de grâce 2 heures.
+
+   Copiez leurs adresses de ping dans `/opt/repairdesk/.env` :
+   ```
+   WATCHDOG_HEARTBEAT_URL=https://hc-ping.com/...
+   BACKUP_HEARTBEAT_URL=https://hc-ping.com/...
+   ```
+   puis `bash /opt/repairdesk/update.sh` (pour la sauvegarde ; le watchdog relit `.env` à chaque passage).
+
 ## 10. Mettre à jour l'application
 
 Après chaque modification poussée sur GitHub (CI verte, puis « Images » verte) :

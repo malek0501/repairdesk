@@ -38,7 +38,7 @@ ssh_ 'docker version --format "Docker {{.Server.Version}}"; free -h | sed -n 1,3
 
 say "Copying the app files"
 ssh_ 'mkdir -p /opt/repairdesk/infra/caddy'
-scp_ "$ROOT/docker-compose.yml" "$ROOT/docker-compose.small.yml" "$ROOT/infra/deploy/update.sh" "$ROOT/infra/deploy/new-env.sh" "$ROOT/infra/deploy/grow-disk.sh" "$APP_USER@$IP:/opt/repairdesk/"
+scp_ "$ROOT/docker-compose.yml" "$ROOT/docker-compose.small.yml" "$ROOT/infra/deploy/update.sh" "$ROOT/infra/deploy/new-env.sh" "$ROOT/infra/deploy/grow-disk.sh" "$ROOT/infra/deploy/watchdog.sh" "$APP_USER@$IP:/opt/repairdesk/"
 scp_ "$ROOT/infra/caddy/Caddyfile" "$APP_USER@$IP:/opt/repairdesk/infra/caddy/"
 
 say "Configuration (.env): created once with fresh secrets, then never changed"
@@ -53,6 +53,9 @@ tr -d '\r\n' < "$SECRETS/ghcr-token.txt" | ssh_ "docker login ghcr.io -u '$GH_OW
 
 say "Starting / updating"
 ssh_ "SMALL=${SMALL:-1} bash /opt/repairdesk/update.sh"
+
+say "Watchdog (disk, memory, services, certificate: emails ALERT_EMAIL from .env)"
+ssh_ 'sudo bash /opt/repairdesk/watchdog.sh --install'
 
 say "Checking the public address"
 for i in $(seq 1 30); do
