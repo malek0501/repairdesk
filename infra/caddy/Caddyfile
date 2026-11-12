@@ -9,6 +9,12 @@
 
 	# Only the signed photo upload/download URLs are exposed from the API. Everything else the browser
 	# needs goes through the web app, so auth, tickets, etc. are NOT reachable directly from the internet.
+	# Public health check for uptime monitors: "ok" only when the API AND the database answer. Reveals nothing else.
+	handle /healthz {
+		rewrite * /api/v1/health
+		reverse_proxy api:3001
+	}
+
 	@storage path /api/v1/storage/*
 	handle @storage {
 		request_body {
