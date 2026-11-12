@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { createApp, PASSWORD, uniqueEmail, uniquePhone } from './helpers';
+import { createApp, OWNER_PHONE, PASSWORD, uniqueEmail, uniquePhone, verifyOwner } from './helpers';
 
 /** Reads the page size out of the PDF: "/MediaBox [0 0 W H]". */
 const mediaBox = (pdf: Buffer) => {
@@ -22,11 +22,13 @@ describe('receipts and labels in the shop language', () => {
   afterAll(() => app.close());
 
   async function shop(locale: 'fr' | 'ar' | 'en') {
+    const email = uniqueEmail('rc');
     const reg = await http().post('/api/v1/auth/register').send({
       shopName: locale === 'ar' ? 'ورشة الأمل للهواتف' : 'Atelier Test', country: 'TN', currency: 'TND', locale,
-      timezone: 'Africa/Tunis', ownerName: 'Test Owner', email: uniqueEmail('rc'), password: PASSWORD,
+      timezone: 'Africa/Tunis', ownerName: 'Test Owner', ownerPhone: OWNER_PHONE, email, password: PASSWORD,
     }).expect(201);
-    return { Authorization: `Bearer ${reg.body.accessToken}` };
+    const tokens = await verifyOwner(app, email, reg.body.accessToken);
+    return { Authorization: `Bearer ${tokens.accessToken}` };
   }
   async function ticket(auth: { Authorization: string }, customerName: string, problem: string) {
     const c = (await http().post('/api/v1/customers').set(auth).send({ name: customerName, phone: uniquePhone() }).expect(201)).body.id;

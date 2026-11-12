@@ -1,7 +1,7 @@
 // Invitation-only registration. Self-skips when the server is in open mode.
 // In invitation mode it needs a fresh code:  E2E_INVITE_CODE=XXXXX-XXXXX-XXXXX  (created with the invites CLI).
 import { chromium } from 'playwright';
-import { BASE, OUT } from '../lib.mjs';
+import { BASE, OUT, submitRegistration } from '../lib.mjs';
 
 const log = (...a) => console.log(...a);
 const errors = [];
@@ -18,7 +18,7 @@ const open = async (url, opts = {}) => {
 };
 const fill = async (p, email, extra = {}) => {
   await p.fill('#shopName', 'Atelier Pilote'); await p.fill('#ownerName', 'Sami Ben Ali');
-  await p.fill('#email', email); await p.fill('#password', 'correct-horse-battery');
+  await p.fill('#email', email); await p.fill('#password', 'correct-horse-battery'); await p.fill('#ownerPhone', '98 123 456');
   for (const [k, v] of Object.entries(extra)) await p.fill(k, v);
 };
 
@@ -51,8 +51,7 @@ check((await p.inputValue('#inviteCode')).replace(/[\s-]/g, '').toUpperCase() ==
 await p.waitForTimeout(600);
 await p.screenshot({ path: `${OUT}/50-register-invite.png` });
 await fill(p, email);
-await p.click('button[type=submit]');
-await p.waitForURL('**/fr/board', { timeout: 15000 });
+await submitRegistration(p);
 log('2. the invitation link pre-fills the code and registration succeeds OK');
 await p.context().close();
 

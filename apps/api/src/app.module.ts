@@ -9,6 +9,7 @@ import { ConfigModule } from './config/config.module';
 import { CustomersModule } from './customers/customers.module';
 import { DatabaseModule } from './database/database.module';
 import { HealthController } from './health/health.controller';
+import { MailModule } from './mail/mail.service';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ReportsModule } from './reports/reports.module';
 import { StorageModule } from './storage/storage.module';
@@ -20,6 +21,7 @@ import { UsersModule } from './users/users.module';
     ConfigModule,
     DatabaseModule,
     AuditModule,
+    MailModule,
     // In-memory store is per-instance. Swap for a Redis store before running multiple instances.
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 120 }],

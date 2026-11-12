@@ -77,6 +77,10 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Every compose command also starts Mailpit, a fake mailbox that catches the verification / password codes.
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.mailpit.yml
+      E2E_MAILPIT_URL: http://localhost:8025
 
     steps:
       - uses: actions/checkout@v4

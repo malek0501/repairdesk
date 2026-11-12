@@ -1,8 +1,9 @@
 'use client';
 
-import { Search } from 'lucide-react';
+import { MessageCircle, Phone, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { AdminShop } from '@/lib/admin';
+import { formatPhone } from '@/lib/countries';
 import { ShopActions } from './admin-forms';
 
 const STATE: Record<string, { label: string; color: string }> = {
@@ -32,7 +33,7 @@ export function AdminShopList({ shops, plans, defaultGrace }: { shops: AdminShop
     const words = norm(q).split(/\s+/).filter(Boolean);
     if (!words.length) return shops;
     return shops.filter((s) => {
-      const hay = norm([s.name, s.ownerName, s.ownerEmail, s.country, STATE[s.access.state].label, s.planCode].filter(Boolean).join(' '));
+      const hay = norm([s.name, s.ownerName, s.ownerEmail, s.phone, s.phone?.replace('+216', ''), s.country, STATE[s.access.state].label, s.planCode].filter(Boolean).join(' '));
       return words.every((w) => hay.includes(w));
     });
   }, [q, shops]);
@@ -45,7 +46,7 @@ export function AdminShopList({ shops, plans, defaultGrace }: { shops: AdminShop
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Rechercher : nom de la boutique, propriétaire, email, statut…"
+          placeholder="Rechercher : nom de la boutique, propriétaire, email, téléphone, statut…"
           aria-label="Rechercher une boutique"
           className="input ps-11"
         />
@@ -68,6 +69,8 @@ export function AdminShopList({ shops, plans, defaultGrace }: { shops: AdminShop
                     </span>
                     <span className="block truncate text-sm text-muted">
                       {s.ownerName} · <span dir="ltr">{s.ownerEmail}</span>
+                      {s.phone && <> · <span dir="ltr">{formatPhone(s.phone)}</span></>}
+                      {!s.ownerEmailVerified && <span className="ms-2 rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: 'var(--st-awaiting_approval-bg)', color: 'var(--st-awaiting_approval-fg)' }}>e-mail non confirmé</span>}
                     </span>
                   </span>
                   <span className="text-sm font-bold" style={{ color: st.color }}>{st.label}</span>
@@ -76,6 +79,18 @@ export function AdminShopList({ shops, plans, defaultGrace }: { shops: AdminShop
                   </span>
                   <span className="text-sm text-muted">{s.tickets30d} réparations / 30 j · {s.users} compte(s)</span>
                 </summary>
+                {s.phone ? (
+                  <p className="mt-3 flex flex-wrap gap-2">
+                    <a href={`https://wa.me/${s.phone.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost min-h-11 gap-2 text-sm">
+                      <MessageCircle aria-hidden className="size-4" /> WhatsApp {s.ownerName ?? ''}
+                    </a>
+                    <a href={`tel:${s.phone}`} className="btn btn-ghost min-h-11 gap-2 text-sm" dir="ltr">
+                      <Phone aria-hidden className="size-4" /> {formatPhone(s.phone)}
+                    </a>
+                  </p>
+                ) : (
+                  <p className="mt-3 text-sm text-muted">Pas de numéro de téléphone (boutique inscrite avant qu’il soit demandé).</p>
+                )}
                 {s.suspendedReason && <p className="mt-2 text-sm" style={{ color: 'var(--danger)' }}>Suspendu : {s.suspendedReason}</p>}
                 <p className="mt-2 text-sm text-muted">
                   Inscrite le {day.format(new Date(s.createdAt))}

@@ -1,6 +1,6 @@
 // Board search narrows the cards by customer, phone, model or number (accent-insensitive); the sign-in pages link back home.
 import { chromium } from 'playwright';
-import { BASE, OUT } from '../lib.mjs';
+import { BASE, OUT, submitRegistration } from '../lib.mjs';
 
 const log = (...a) => console.log(...a);
 const errors = [];
@@ -22,8 +22,7 @@ await p.waitForSelector('#shopName');
 if ((await p.locator('#inviteCode').count()) > 0) { console.log('skipped: invitation-only server'); await browser.close(); process.exit(0); }
 await p.fill('#shopName', 'Atelier Recherche'); await p.fill('#ownerName', 'Sami Ben Ali');
 await p.fill('#email', `search-${Date.now()}@example.com`); await p.fill('#password', 'correct-horse-battery');
-await p.click('button[type=submit]');
-await p.waitForURL('**/fr/board');
+await submitRegistration(p);
 for (const [ph, nm, br, md, pr] of [['20 123 456', 'Karim Trabelsi', 'Apple', 'iPhone 13', 'Écran cassé'], ['21 555 777', 'Leïla Mansour', 'Samsung', 'Galaxy S22', 'Batterie gonflée']]) {
   await p.goto(`${BASE}/fr/new`);
   await p.fill('#phone', ph); await p.fill('#name', nm); await p.fill('#brand', br); await p.fill('#model', md); await p.fill('#problem', pr);

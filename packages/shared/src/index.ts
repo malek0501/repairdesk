@@ -82,6 +82,21 @@ const phone = z
   .regex(/^\+?[0-9 ]{6,20}$/, 'Invalid phone number')
   .transform((v) => v.replace(/ /g, ''));
 
+/**
+ * The shop owner's phone number, international format. Tunisian numbers (+216) must have exactly 8 digits and start
+ * with 2-9; other countries are accepted in the general E.164 shape. Spaces, dots and dashes are ignored.
+ */
+export function isValidContactPhone(raw: string): boolean {
+  const v = raw.replace(/[\s.-]/g, '');
+  if (v.startsWith('+216')) return /^\+216[2-9][0-9]{7}$/.test(v);
+  return /^\+[1-9][0-9]{6,14}$/.test(v);
+}
+export const contactPhone = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/[\s.-]/g, ''))
+  .refine(isValidContactPhone, 'Invalid phone number');
+
 export const registerShopSchema = z.object({
   shopName: z.string().trim().min(2).max(100),
   country: z.string().trim().toUpperCase().length(2),
@@ -89,12 +104,23 @@ export const registerShopSchema = z.object({
   locale: z.enum(['fr', 'ar', 'en']).default('fr'),
   timezone: z.string().trim().min(1).max(64).default('UTC'),
   ownerName: z.string().trim().min(2).max(100),
+  /** How the operator reaches the owner (WhatsApp / call). */
+  ownerPhone: contactPhone,
   email,
   password,
   /** Required only when the server runs in invitation-only mode. */
   inviteCode: z.string().trim().max(64).optional(),
 });
 export type RegisterShopInput = z.infer<typeof registerShopSchema>;
+
+export const shopPhoneSchema = z.object({ phone: contactPhone });
+
+/** 6-digit code sent by email (verification / password reset). */
+const emailCode = z.string().trim().regex(/^[0-9]{6}$/, 'Enter the 6-digit code');
+export const verifyEmailSchema = z.object({ code: emailCode });
+export const forgotPasswordSchema = z.object({ email });
+export const resetWithCodeSchema = z.object({ email, code: emailCode, password });
+export type ResetWithCodeInput = z.infer<typeof resetWithCodeSchema>;
 
 export const loginSchema = z.object({ email, password: z.string().min(1).max(128) });
 export type LoginInput = z.infer<typeof loginSchema>;

@@ -48,3 +48,9 @@ export function fromMinorUnits(minor: number | null | undefined, currency: strin
   const digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
   return (minor / 10 ** digits).toFixed(digits);
 }
+
+/** "+21698123456" shown as "+216 98 123 456"; other numbers are shown as stored. */
+export function formatPhone(e164: string) {
+  const m = e164.match(/^\+216(\d{2})(\d{3})(\d{3})$/);
+  return m ? `+216 ${m[1]} ${m[2]} ${m[3]}` : e164;
+}

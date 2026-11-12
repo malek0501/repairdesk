@@ -12,7 +12,7 @@ describe('invitation-only registration', () => {
   const http = () => request(app.getHttpServer());
 
   const payload = (email: string, inviteCode?: string) => ({
-    shopName: 'Pilot Shop', country: 'TN', currency: 'TND', ownerName: 'Pilot Owner', email, password: PASSWORD,
+    shopName: 'Pilot Shop', country: 'TN', currency: 'TND', ownerName: 'Pilot Owner', ownerPhone: '+21698123456', email, password: PASSWORD,
     ...(inviteCode === undefined ? {} : { inviteCode }),
   });
   const userExists = async (email: string) => (await admin.query('SELECT 1 FROM users WHERE lower(email) = lower($1)', [email])).rowCount === 1;

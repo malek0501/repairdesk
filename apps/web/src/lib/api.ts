@@ -14,7 +14,7 @@ async function clientIp(): Promise<Record<string, string>> {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, public body: { message?: string | string[]; errors?: Array<{ path: string; message: string }> } | null) {
+  constructor(public status: number, public body: { message?: string | string[]; code?: string; retryAfterSeconds?: number; errors?: Array<{ path: string; message: string }> } | null) {
     super(typeof body?.message === 'string' ? body.message : `API error ${status}`);
   }
 }
@@ -40,6 +40,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   if (res.status === 402) {
     const saved = (await cookies()).get(LOCALE_COOKIE)?.value;
     redirect(`/${saved && isLocale(saved) ? saved : DEFAULT_LOCALE}/billing?blocked=1`);
+  }
+  // The owner has not confirmed their email yet: everything except the code screen is locked.
+  if (res.status === 403 && data?.code === 'email_not_verified') {
+    const saved = (await cookies()).get(LOCALE_COOKIE)?.value;
+    redirect(`/${saved && isLocale(saved) ? saved : DEFAULT_LOCALE}/verify-email`);
   }
   if (!res.ok) throw new ApiError(res.status, data);
   return data as T;
@@ -97,8 +102,8 @@ export interface WhatsappLinks {
 
 export interface Me {
   subscription: Subscription;
-  user: { id: string; name: string; email: string; role: 'owner' | 'manager' | 'technician' | 'cashier' };
-  shop: { id: string; name: string; country: string; currency: string; locale: string; timezone: string };
+  user: { id: string; name: string; email: string; role: 'owner' | 'manager' | 'technician' | 'cashier'; emailVerified: boolean };
+  shop: { id: string; name: string; country: string; currency: string; locale: string; timezone: string; phone: string | null };
 }
 
 export interface TicketCard {

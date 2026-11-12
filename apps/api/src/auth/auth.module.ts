@@ -4,7 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { AppConfig } from '../config/app-config';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { JwtAuthGuard, PermissionsGuard } from './guards';
+import { EmailVerifiedGuard, JwtAuthGuard, PermissionsGuard } from './guards';
 
 @Global()
 @Module({
@@ -22,6 +22,7 @@ import { JwtAuthGuard, PermissionsGuard } from './guards';
     AuthService,
     // Order matters: authenticate first, then authorize.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: EmailVerifiedGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
   exports: [AuthService],

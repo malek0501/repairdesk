@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 
-import { BASE, OUT, makeJpeg } from '../lib.mjs';
+import { BASE, OUT, makeJpeg, submitRegistration } from '../lib.mjs';
 const email = `e2e-${Date.now()}@example.com`;
 const log = (...a) => console.log(...a);
 
@@ -24,8 +24,7 @@ await run('desktop-fr', { viewport: { width: 1360, height: 860 }, locale: 'fr-FR
   await page.fill('#ownerName', 'Sami Ben Ali');
   await page.fill('#email', email);
   await page.fill('#password', 'correct-horse-battery');
-  await page.click('button[type=submit]');
-  await page.waitForURL(`**/${l}/board`);
+  await submitRegistration(page);
   log('registered -> board OK');
   await page.waitForTimeout(1200); await page.screenshot({ path: `${OUT}/02-board-empty-desktop.png` });
 

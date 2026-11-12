@@ -24,6 +24,17 @@ const envSchema = z.object({
   // Billing: length of the free trial and of the grace period (full access, banner) after a period ends.
   BILLING_TRIAL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   BILLING_GRACE_DAYS: z.coerce.number().int().min(0).max(90).default(14),
+  // Account emails (verification and password-reset codes). 'console' only writes them to the logs (development,
+  // tests, or a server whose SMTP is not configured yet: read the codes with `docker compose logs api`).
+  MAIL_DRIVER: z.enum(['console', 'smtp']).default('console'),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  // true = TLS from the first byte (port 465). false = STARTTLS upgrade (port 587), required unless SMTP_ALLOW_INSECURE.
+  SMTP_SECURE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  SMTP_ALLOW_INSECURE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  MAIL_FROM: z.string().default('RepairDesk <no-reply@localhost>'),
   STORAGE_LOCAL_DIR: z.string().default('./storage-data'),
   // Base URL of the customer-facing web app; receipt QR codes point to <PUBLIC_WEB_URL>/t/<token>.
   PUBLIC_WEB_URL: z.string().url().default('http://localhost:3000'),
