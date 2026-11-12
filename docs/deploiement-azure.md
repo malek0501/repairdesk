@@ -138,8 +138,8 @@ des boutiques (durée d'essai, jours avant lecture seule).
      MAIL_DRIVER=smtp
      SMTP_HOST=smtp-relay.brevo.com
      SMTP_PORT=587
-     SMTP_USER=identifiant-smtp-brevo
-     SMTP_PASS=cle-smtp-brevo
+     SMTP_USER=<identifiant SMTP affiché dans Brevo>
+     SMTP_PASS=<clé SMTP créée dans Brevo>
      MAIL_FROM=RepairDesk <no-reply@votredomaine.tn>
      ```
   4. `bash /opt/repairdesk/update.sh`, puis testez « Mot de passe oublié ? » avec votre propre compte.
