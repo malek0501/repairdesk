@@ -1,0 +1,27 @@
+# Local testing only: a fake mailbox that catches every email the app sends (verification and password codes).
+# Nothing leaves your computer. Read the emails at http://localhost:8025
+#
+#   docker compose -f docker-compose.yml -f docker-compose.mailpit.yml up -d
+#
+# Never use this file on a real server: there, configure a real SMTP provider in .env (README "Emails").
+services:
+  mailpit:
+    image: axllent/mailpit:v1.32.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 2000
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+
+  api:
+    environment:
+      MAIL_DRIVER: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_SECURE: "false"
+      SMTP_ALLOW_INSECURE: "true"
+      MAIL_FROM: "RepairDesk <no-reply@repairdesk.test>"
+    depends_on:
+      mailpit: { condition: service_started }

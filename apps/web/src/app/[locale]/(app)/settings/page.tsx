@@ -5,11 +5,12 @@ import { ChangePasswordForm } from '@/components/change-password-form';
 import { AssignmentSettingsForm } from '@/components/assignment-settings-form';
 import { NotificationSettingsForm } from '@/components/notification-settings-form';
 import { PageHeader } from '@/components/page-header';
+import { ShopPhoneForm } from '@/components/shop-phone-form';
 import { StaffForm } from '@/components/staff-form';
 import { StaffRow } from '@/components/staff-row';
 import { TemplateEditor } from '@/components/template-editor';
 import { api, type Me, type NotifSettings, type StaffMember, type TemplateItem } from '@/lib/api';
-import { countryByCode, formatMoney } from '@/lib/countries';
+import { countryByCode, formatMoney, formatPhone } from '@/lib/countries';
 import { fill, getDict, isLocale } from '@/lib/i18n';
 
 export const metadata: Metadata = { title: 'Settings' };
@@ -69,6 +70,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
             [s.country, country?.name[locale] ?? me.shop.country],
             [s.currency, me.shop.currency],
             [s.account, `${me.user.name} · ${s.roles[me.user.role]}`],
+            ...(isOwner ? [] : [[s.phone, me.shop.phone ? formatPhone(me.shop.phone) : s.phoneNone]]),
           ].map(([k, v]) => (
             <div key={k} className="rounded-2xl p-3.5" style={{ background: 'var(--surface-2)' }}>
               <dt className="eyebrow">{k}</dt>
@@ -76,6 +78,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
             </div>
           ))}
         </dl>
+        {isOwner && (
+          <div className="mt-6 border-t pt-6" style={{ borderColor: 'var(--border)' }}>
+            <ShopPhoneForm phone={me.shop.phone} locale={locale} t={t} />
+          </div>
+        )}
         <div className="mt-6 border-t pt-6" style={{ borderColor: 'var(--border)' }}>
           <ChangePasswordForm locale={locale} t={t} />
         </div>

@@ -1,7 +1,7 @@
 // Drag-and-drop on the board, the searchable history (finished repairs included) and the team performance page.
 // Needs the server in OPEN registration mode (it registers its own shop).
 import { chromium } from 'playwright';
-import { BASE, OUT } from '../lib.mjs';
+import { BASE, OUT, submitRegistration } from '../lib.mjs';
 
 const log = (...a) => console.log(...a);
 const errors = [];
@@ -17,8 +17,7 @@ await p.waitForSelector('#shopName');
 if ((await p.locator('#inviteCode').count()) > 0) { console.log('skipped: the server is invitation-only'); await browser.close(); process.exit(0); }
 await p.fill('#shopName', 'Atelier Glisser'); await p.fill('#ownerName', 'Sami Ben Ali');
 await p.fill('#email', `drag-${Date.now()}@example.com`); await p.fill('#password', 'correct-horse-battery');
-await p.click('button[type=submit]');
-await p.waitForURL('**/fr/board');
+await submitRegistration(p);
 for (const [ph, nm, br, md, pr, es] of [['20 123 456', 'Karim Trabelsi', 'Apple', 'iPhone 13', 'Écran cassé', '70'], ['21 555 777', 'Leïla Mansour', 'Samsung', 'Galaxy S22', 'Batterie', '45'], ['22 333 444', 'Omar Jlassi', 'Xiaomi', 'Redmi Note 12', 'Ne charge plus', '30']]) {
   await p.goto(`${BASE}/fr/new`);
   await p.fill('#phone', ph); await p.fill('#name', nm); await p.fill('#brand', br); await p.fill('#model', md); await p.fill('#problem', pr); await p.fill('#estimate', es);

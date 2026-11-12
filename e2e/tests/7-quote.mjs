@@ -2,7 +2,7 @@
 // message on their own phone, confirms with the last 4 digits of their number and accepts or declines; the shop sees it.
 // Needs the server in OPEN registration mode (it registers its own shop).
 import { chromium } from 'playwright';
-import { BASE, OUT } from '../lib.mjs';
+import { BASE, OUT, submitRegistration } from '../lib.mjs';
 
 const log = (...a) => console.log(...a);
 const errors = [];
@@ -34,8 +34,7 @@ const s = shop.p;
 await s.goto(`${BASE}/fr/register`);
 await s.fill('#shopName', 'Atelier Devis'); await s.fill('#ownerName', 'Sami Ben Ali');
 await s.fill('#email', `quote-${stamp}@example.com`); await s.fill('#password', 'correct-horse-battery');
-await s.click('button[type=submit]');
-await s.waitForURL('**/fr/board');
+await submitRegistration(s);
 await s.goto(`${BASE}/fr/new`);
 await s.fill('#phone', '20 123 456'); await s.fill('#name', 'Karim Trabelsi');
 await s.fill('#brand', 'Apple'); await s.fill('#model', 'iPhone 13'); await s.fill('#problem', 'Écran cassé');

@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 
-import { BASE, OUT, makeJpeg } from '../lib.mjs';
+import { BASE, OUT, makeJpeg, submitRegistration } from '../lib.mjs';
 const JPG = await makeJpeg();
 const email = `detail-${Date.now()}@example.com`;
 const log = (...a) => console.log(...a);
@@ -18,7 +18,7 @@ const settle = (ms = 900) => page.waitForTimeout(ms);
 await page.goto(`${BASE}/fr/register`);
 await page.fill('#shopName', 'Atelier Detail'); await page.fill('#ownerName', 'Sami Ben Ali');
 await page.fill('#email', email); await page.fill('#password', 'correct-horse-battery');
-await page.click('button[type=submit]'); await page.waitForURL('**/fr/board');
+await submitRegistration(page);
 await page.goto(`${BASE}/fr/new`);
 await page.fill('#phone', '20 555 123'); await page.fill('#name', 'Karim Trabelsi');
 await page.fill('#brand', 'Apple'); await page.fill('#model', 'iPhone 13'); await page.fill('#problem', 'Écran cassé après une chute');

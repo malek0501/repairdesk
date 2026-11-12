@@ -122,6 +122,8 @@ export class AdminService {
       tickets30d: r.tickets_30d,
       lastActivity: r.last_activity,
       graceDays: r.grace_days as number | null,
+      phone: r.phone as string | null,
+      ownerEmailVerified: r.owner_email_verified as boolean,
       access: accessState({ status: r.status, currentPeriodEnd: r.current_period_end }, r.grace_days ?? grace),
     }));
     const plans = (await this.q('SELECT code, name, months, price_millimes FROM plans WHERE active ORDER BY months')).rows;

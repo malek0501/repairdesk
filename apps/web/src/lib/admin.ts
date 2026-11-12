@@ -52,6 +52,9 @@ export interface AdminShop {
   lastActivity: string | null;
   /** This shop's own delay before read-only; null = the server default. */
   graceDays: number | null;
+  /** Owner phone, international format; null for shops created before it was asked. */
+  phone: string | null;
+  ownerEmailVerified: boolean;
   access: { state: 'trial' | 'active' | 'past_due' | 'read_only' | 'suspended'; readOnly: boolean; daysLeft: number; periodEnd: string };
 }
 

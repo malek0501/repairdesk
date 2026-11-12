@@ -121,6 +121,29 @@ Le mot de passe et le code 2FA ne sont affichés **qu'une fois** : ajoutez le co
 d'authentification et notez le mot de passe. Puis connectez-vous sur `/fr/admin/login` et créez les invitations
 des boutiques (durée d'essai, jours avant lecture seule).
 
+### Les e-mails (code de vérification, mot de passe oublié)
+
+À l'inscription, le gérant reçoit un code à 6 chiffres par e-mail : sans ce code, l'application reste bloquée.
+« Mot de passe oublié ? » envoie aussi un code par e-mail.
+
+- **Tant que l'envoi n'est pas configuré**, rien n'est envoyé. Le code apparaît seulement dans les journaux du
+  serveur, et vous pouvez le donner au gérant par téléphone :
+  `ssh repairdesk 'cd /opt/repairdesk && docker compose logs api | grep kind=verify_email | tail -5'`
+- **Pour envoyer de vrais e-mails** (recommandé : Brevo, offre gratuite pour de petits volumes) :
+  1. Créez un compte Brevo, ajoutez **votre domaine** et ajoutez chez votre registraire les enregistrements DNS
+     qu'il demande (SPF et DKIM). Sans domaine vérifié, les e-mails arrivent dans les spams.
+  2. Brevo > SMTP & API : notez l'identifiant SMTP et créez une clé SMTP.
+  3. Sur le serveur, ajoutez à `/opt/repairdesk/.env` :
+     ```
+     MAIL_DRIVER=smtp
+     SMTP_HOST=smtp-relay.brevo.com
+     SMTP_PORT=587
+     SMTP_USER=identifiant-smtp-brevo
+     SMTP_PASS=cle-smtp-brevo
+     MAIL_FROM=RepairDesk <no-reply@votredomaine.tn>
+     ```
+  4. `bash /opt/repairdesk/update.sh`, puis testez « Mot de passe oublié ? » avec votre propre compte.
+
 ## 9. Les sauvegardes, copiées chez vous
 
 Le serveur fait une sauvegarde chiffrée chaque nuit à 02:30. Faites-en une tout de suite pour vérifier :

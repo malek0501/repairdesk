@@ -1,7 +1,7 @@
 // "Notify on WhatsApp": links that open the shop's OWN WhatsApp with the message already written.
 // Needs the server in OPEN registration mode (it registers its own shop). No real WhatsApp is contacted.
 import { chromium } from 'playwright';
-import { BASE, OUT } from '../lib.mjs';
+import { BASE, OUT, submitRegistration } from '../lib.mjs';
 
 const log = (...a) => console.log(...a);
 const errors = [];
@@ -23,8 +23,7 @@ if ((await p.locator('#inviteCode').count()) > 0) {
 }
 await p.fill('#shopName', 'Atelier WhatsApp'); await p.fill('#ownerName', 'Sami Ben Ali');
 await p.fill('#email', `wa-${Date.now()}@example.com`); await p.fill('#password', 'correct-horse-battery');
-await p.click('button[type=submit]');
-await p.waitForURL('**/fr/board');
+await submitRegistration(p);
 await p.goto(`${BASE}/fr/new`);
 await p.fill('#phone', '20 123 456'); await p.fill('#name', 'Karim Trabelsi');
 await p.fill('#brand', 'Apple'); await p.fill('#model', 'iPhone 13'); await p.fill('#problem', 'Écran cassé');

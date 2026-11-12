@@ -1,7 +1,7 @@
 // A technician who registers a repair is assigned to it automatically; the owner can reassign it; the repair page shows
 // when it was created and how long it stayed in each stage. Needs OPEN registration (it registers its own shop).
 import { chromium } from 'playwright';
-import { BASE, OUT } from '../lib.mjs';
+import { BASE, OUT, submitRegistration } from '../lib.mjs';
 
 const log = (...a) => console.log(...a);
 const errors = [];
@@ -20,8 +20,7 @@ if ((await owner.locator('#inviteCode').count()) > 0) { console.log('skipped: in
 const stamp = Date.now();
 await owner.fill('#shopName', 'Atelier Assignation'); await owner.fill('#ownerName', 'Sami Ben Ali');
 await owner.fill('#email', `owner-${stamp}@example.com`); await owner.fill('#password', 'correct-horse-battery');
-await owner.click('button[type=submit]');
-await owner.waitForURL('**/fr/board');
+await submitRegistration(owner);
 
 // 1. the owner adds a technician (settings > team)
 await owner.goto(`${BASE}/fr/settings`);

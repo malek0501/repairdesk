@@ -28,6 +28,14 @@ x-api-env: &api-env
   # Printed at the top of invoices; separate lines with |  (legal name, address, tax id: ask your accountant)
   BILLING_ISSUER_NAME: ${BILLING_ISSUER_NAME:-RepairDesk}
   BILLING_ISSUER_LINES: ${BILLING_ISSUER_LINES:-}
+  # Account emails (verification and "forgot password" codes). console = not sent, codes only in `docker compose logs api`.
+  MAIL_DRIVER: ${MAIL_DRIVER:-console}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_SECURE: ${SMTP_SECURE:-false}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASS: ${SMTP_PASS:-}
+  MAIL_FROM: ${MAIL_FROM:-RepairDesk <no-reply@localhost>}
   TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
   TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
   TWILIO_FROM: ${TWILIO_FROM:-}

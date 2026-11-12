@@ -2,7 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { unstable_rethrow } from 'next/navigation';
+import { isValidContactPhone } from '@repairdesk/shared';
 import { api, ApiError } from '@/lib/api';
+import { countryByCode, toInternational } from '@/lib/countries';
 import { getDict, isLocale } from '@/lib/i18n';
 import { setSession, type TokenPair } from '@/lib/session';
 
@@ -128,6 +130,24 @@ export async function saveAssignmentSettings(locale: string, _prev: SettingsStat
   } catch (err) {
     unstable_rethrow(err);
     return { error: getDict(locale).settings.assignment.error };
+  }
+  revalidatePath(`/${locale}/settings`);
+  return { ok: true };
+}
+
+/** Owner: the phone number RepairDesk uses to reach the shop. */
+export async function saveShopPhone(locale: string, _prev: SettingsState, form: FormData): Promise<SettingsState> {
+  if (!isLocale(locale)) return {};
+  const t = getDict(locale).auth;
+  const raw = String(form.get('phone') ?? '').trim();
+  try {
+    const me = await api<{ shop: { country: string } }>('/auth/me');
+    const phone = toInternational(raw, countryByCode(me.shop.country)?.dial ?? '216');
+    if (!isValidContactPhone(phone)) return { error: t.errPhone, values: { phone: raw } };
+    await api('/auth/shop-phone', { method: 'PUT', body: { phone } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: err instanceof ApiError && err.status === 400 ? t.errPhone : t.generic, values: { phone: raw } };
   }
   revalidatePath(`/${locale}/settings`);
   return { ok: true };

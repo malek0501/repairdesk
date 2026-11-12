@@ -19,7 +19,7 @@ describe('auth', () => {
     const s = await registerShop(app);
     await http()
       .post('/api/v1/auth/register')
-      .send({ shopName: 'Dup', country: 'TN', currency: 'TND', ownerName: 'Dup Owner', email: s.email, password: PASSWORD })
+      .send({ shopName: 'Dup', country: 'TN', currency: 'TND', ownerName: 'Dup Owner', ownerPhone: '+21698123456', email: s.email, password: PASSWORD })
       .expect(409);
   });
 

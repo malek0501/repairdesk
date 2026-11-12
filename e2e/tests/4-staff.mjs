@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 
-import { BASE, OUT, makeJpeg } from '../lib.mjs';
+import { BASE, OUT, makeJpeg, submitRegistration } from '../lib.mjs';
 const stamp = Date.now();
 const owner = `owner-${stamp}@example.com`;
 const tech = `tech-${stamp}@example.com`;
@@ -32,7 +32,7 @@ const p = await newPage();
 await p.goto(`${BASE}/fr/register`);
 await p.fill('#shopName', 'Atelier Equipe'); await p.fill('#ownerName', 'Sami Ben Ali');
 await p.fill('#email', owner); await p.fill('#password', PASS);
-await p.click('button[type=submit]'); await p.waitForURL('**/fr/board');
+await submitRegistration(p);
 await p.goto(`${BASE}/fr/settings`); await p.waitForTimeout(700);
 await p.fill('#s-name', 'Youssef Technicien'); await p.fill('#s-email', tech); await p.fill('#s-pass', PASS);
 await p.click('label:has-text("Technicien")'); await p.click('button:has-text("Ajouter le membre")');

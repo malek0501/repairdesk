@@ -91,6 +91,29 @@ docker compose run --rm migrate node dist/cli/invites.js revoke <id>
 Send the shop the printed link (`https://your-site/fr/register?invite=CODE`); the code is pre-filled. Codes are shown once and stored only as a hash.
 Set `REGISTRATION_MODE=open` to let anyone register.
 
+### Emails (verification code, forgotten password)
+A new shop owner gives a phone number (shown in the operator console with a WhatsApp button) and must type a 6-digit
+code sent to their email before the app opens. "Forgot password?" on the login page sends a code to choose a new
+password (all devices are then signed out). Codes: valid 15 minutes, 5 wrong tries, a new one at most every 60 s and
+6 per hour; only a keyed hash is stored. Staff accounts created by the owner need no verification.
+
+- **Production**: set in `.env`, then `bash update.sh` (or `docker compose up -d`):
+  ```
+  MAIL_DRIVER=smtp
+  SMTP_HOST=smtp-relay.brevo.com
+  SMTP_PORT=587
+  SMTP_USER=<the SMTP login shown in Brevo > SMTP & API>
+  SMTP_PASS=<an SMTP key created there>
+  MAIL_FROM=RepairDesk <no-reply@yourdomain.tn>
+  ```
+  Brevo is a suggestion (free tier for low volumes, EU-based); any SMTP provider works. Add and verify your domain in the
+  provider (SPF and DKIM DNS records), or the emails go to spam. The connection must be encrypted (STARTTLS on 587, or
+  `SMTP_SECURE=true` on 465).
+- **Not configured yet** (`MAIL_DRIVER=console`, the default): nothing is sent and new owners stay on the code screen.
+  Read their code in the logs and give it to them: `docker compose logs api | grep "kind=verify_email"`.
+- **Locally**: `docker compose -f docker-compose.yml -f docker-compose.mailpit.yml up -d` catches every email in a fake
+  mailbox at http://localhost:8025 (the browser tests read the codes there).
+
 ### Subscriptions, invoices and the operator console
 Every new shop starts a free trial (`BILLING_TRIAL_DAYS`, default 30). When a paid period ends the shop keeps FULL access for `BILLING_GRACE_DAYS` (default 14) with a banner,
 then becomes **read-only**: it can still view, print and download, the public tracking page keeps working, customer messages pause, and the owner can always open the

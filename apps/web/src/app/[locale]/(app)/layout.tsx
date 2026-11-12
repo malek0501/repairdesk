@@ -17,6 +17,8 @@ export default async function AppLayout({ children, params }: { children: React.
     if (err instanceof ApiError && err.status === 401) redirect(`/${locale}/logout`);
     throw err;
   }
+  // A new owner first confirms their email with the code we sent; the app stays locked until then.
+  if (!me.user.emailVerified) redirect(`/${locale}/verify-email`);
 
   return (
     <AppShell locale={locale} t={getDict(locale)} shopName={me.shop.name} userName={me.user.name} isOwner={me.user.role === 'owner'} canReports={me.user.role === 'owner' || me.user.role === 'manager'} subscription={me.subscription}>

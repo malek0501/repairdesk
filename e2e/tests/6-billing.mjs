@@ -6,7 +6,7 @@
 // Self-skips when those are not provided.
 import { createHmac } from 'node:crypto';
 import { chromium } from 'playwright';
-import { BASE, OUT } from '../lib.mjs';
+import { BASE, OUT, submitRegistration } from '../lib.mjs';
 
 const { E2E_ADMIN_EMAIL: adminEmail, E2E_ADMIN_PASSWORD: adminPassword, E2E_ADMIN_SECRET: adminSecret } = process.env;
 if (!adminEmail || !adminPassword || !adminSecret) {
@@ -72,8 +72,7 @@ await shop.p.goto(`${BASE}/fr/register?invite=${encodeURIComponent(code)}`);
 const inviteMode = (await shop.p.locator('#inviteCode').count()) > 0; // in open mode the code is not used
 await shop.p.fill('#shopName', shopName); await shop.p.fill('#ownerName', 'Sami Ben Ali');
 await shop.p.fill('#email', shopEmail); await shop.p.fill('#password', 'correct-horse-battery');
-await shop.p.click('button[type=submit]');
-await shop.p.waitForURL('**/fr/board', { timeout: 15000 });
+await submitRegistration(shop.p);
 check((await shop.p.locator('main :is([role=alert],[role=status]):has-text("Renouveler")').count()) === 0, 'no banner at the start of the trial');
 await shop.p.goto(`${BASE}/fr/billing`);
 await shop.p.waitForSelector('text=Essai gratuit');
@@ -92,6 +91,9 @@ await search.fill(shopName.toLowerCase());
 await op.p.waitForSelector('text=1 sur');
 check((await op.p.locator('ul[aria-label="Liste des boutiques"] > li').count()) === 1, 'search narrows the list to one shop');
 await row.locator('summary').click();
+// The owner's phone number (asked at registration) is there, with a WhatsApp button to reach them.
+check((await row.textContent()).includes('+216 98 123 456'), 'operator sees the owner phone number');
+check((await row.locator('a[href="https://wa.me/21698123456"]').count()) === 1, 'WhatsApp button to the owner');
 if (inviteMode) check((await row.textContent()).includes('dès la fin'), 'the invitation terms (read-only right after the trial) were applied to the shop');
 // Terms can be modified later: 7 days of full access after the end
 await row.locator('input[name=graceDays]').fill('7');
