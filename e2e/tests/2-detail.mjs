@@ -2,6 +2,7 @@ import { chromium } from 'playwright';
 
 import { BASE, OUT, makeJpeg, submitRegistration } from '../lib.mjs';
 const JPG = await makeJpeg();
+const TALL = await makeJpeg({ width: 900, height: 2000 }); // phone-screen shaped photo: must not overflow the viewer
 const email = `detail-${Date.now()}@example.com`;
 const log = (...a) => console.log(...a);
 const errors = [];
@@ -65,7 +66,7 @@ log('   invalid price rejected OK');
 await page.click('button:has-text("Annuler")');
 
 // ---- photo upload straight to the signed URL
-await page.setInputFiles('#photo-input', [JPG, JPG, JPG]);
+await page.setInputFiles('#photo-input', [JPG, TALL, JPG]);
 await page.waitForFunction(() => document.querySelectorAll('ul img').length === 3, null, { timeout: 20000 });
 log('5. 3 photos uploaded and displayed OK');
 await page.locator('ul img').first().click();
@@ -179,7 +180,18 @@ await m.screenshot({ path: `${OUT}/24b-photo-viewer-mobile-ar.png` });
 await swipe(-160); await m.waitForSelector('[role=dialog] p:has-text("1 / 3")');
 check((await m.locator('[role=dialog]').count()) === 1, 'swiping does not close the viewer');
 await m.click('[role=dialog] button[aria-label="إغلاق الصورة"]'); await m.waitForSelector('[role=dialog]', { state: 'detached' });
-log('   mobile viewer: full screen, swipe both ways (RTL), close OK');
+// every photo, including the tall one, stays inside the space between the top bar and the thumbnails
+for (let i = 0; i < 3; i++) {
+  await m.locator('ul img').nth(i).tap(); await m.waitForSelector('[role=dialog] img'); await m.waitForTimeout(700);
+  const fit = await m.evaluate(() => {
+    const d = document.querySelector('[role=dialog]'); const img = d.querySelector('img'); const area = img.parentElement.parentElement;
+    const a = area.getBoundingClientRect(), b = img.getBoundingClientRect();
+    return b.top >= a.top - 1 && b.bottom <= a.bottom + 1 && b.left >= a.left - 1 && b.right <= a.right + 1;
+  });
+  check(fit, `photo ${i + 1} fits inside the viewer`);
+  await m.click('[role=dialog] button[aria-label="إغلاق الصورة"]'); await m.waitForSelector('[role=dialog]', { state: 'detached' });
+}
+log('   mobile viewer: full screen, swipe both ways (RTL), every photo fits (tall ones too), close OK');
 
 // ---- mobile dock: every label fits in its slot
 await m.goto(`${BASE}/fr/board`); await m.waitForTimeout(800);
