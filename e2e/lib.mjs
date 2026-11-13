@@ -11,11 +11,11 @@ export const OUT = resolve(process.env.E2E_OUT ?? join(import.meta.dirname, 'out
 mkdirSync(OUT, { recursive: true });
 
 /** A real JPEG with metadata, generated on the fly so no binary fixtures live in the repo. */
-export async function makeJpeg() {
-  const file = join(tmpdir(), `repairdesk-e2e-${process.pid}.jpg`);
+export async function makeJpeg({ width = 1200, height = 900 } = {}) {
+  const file = join(tmpdir(), `repairdesk-e2e-${process.pid}-${width}x${height}.jpg`);
   writeFileSync(
     file,
-    await sharp({ create: { width: 1200, height: 900, channels: 3, background: '#336699' } })
+    await sharp({ create: { width, height, channels: 3, background: '#336699' } })
       .withMetadata({ exif: { IFD0: { Copyright: 'e2e' } } })
       .jpeg()
       .toBuffer(),

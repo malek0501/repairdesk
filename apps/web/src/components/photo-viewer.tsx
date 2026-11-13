@@ -90,7 +90,8 @@ export function PhotoViewer({ urls, start, t, onClose }: { urls: string[]; start
           <motion.div
             key={index}
             custom={dir}
-            className="absolute inset-0 grid place-items-center px-2 sm:px-16"
+            // flex (not grid): the image's max-h-full needs a parent with a definite height, or tall photos overflow
+            className="absolute inset-0 flex items-center justify-center px-2 py-2 sm:px-16"
             initial={{ x: offset(dir), opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: offset(-dir), opacity: 0 }}
