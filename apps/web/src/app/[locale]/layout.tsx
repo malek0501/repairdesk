@@ -13,6 +13,16 @@ const arabic = Cairo({ subsets: ['arabic', 'latin'], variable: '--font-arabic', 
 export const metadata: Metadata = {
   title: { default: 'RepairDesk', template: '%s · RepairDesk' },
   description: 'Manage phone repairs, customers and notifications in one place.',
+  // Tab icon, home-screen icons (Android via the manifest, iPhone via apple-touch-icon). Source: public/icons/icon.svg
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: '16x16 32x32 48x48' },
+      { url: '/icons/icon.svg', type: 'image/svg+xml' },
+    ],
+    apple: { url: '/icons/apple-touch-icon.png', sizes: '180x180' },
+  },
+  manifest: '/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'RepairDesk', statusBarStyle: 'default' },
 };
 
 export const viewport: Viewport = {

@@ -53,15 +53,17 @@ export function AuthShell({ locale, title, subtitle, children }: { locale: Local
         <p className="relative text-sm text-white/50">© RepairDesk</p>
       </aside>
 
-      <main className="flex flex-col px-5 py-5 sm:px-10">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="lg:invisible"><Logo /></div>
-            <Link href={`/${locale}`} className="inline-flex min-h-11 items-center gap-1 rounded-xl pe-2 text-sm font-semibold text-muted transition-colors hover:text-fg lg:-ms-2">
+      <main className="flex min-w-0 flex-col px-5 py-5 sm:px-10">
+        {/* Phones: logo (links home) + short language codes, like the app's top bar. Must fit 320 px without zooming. */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link href={`/${locale}`} aria-label={HOME[locale]} className="rounded-xl lg:invisible"><Logo /></Link>
+            <Link href={`/${locale}`} className="hidden min-h-11 items-center gap-1 rounded-xl pe-2 text-sm font-semibold text-muted transition-colors hover:text-fg sm:inline-flex lg:-ms-2">
               <ChevronLeft aria-hidden className="size-4 rtl:rotate-180" /> {HOME[locale]}
             </Link>
           </div>
-          <LocaleSwitcher current={locale} />
+          <div className="shrink-0 sm:hidden"><LocaleSwitcher current={locale} compact /></div>
+          <div className="hidden shrink-0 sm:block"><LocaleSwitcher current={locale} /></div>
         </div>
         <div className="mx-auto flex w-full max-w-[26rem] flex-1 flex-col justify-center py-8">
           <h1 className="font-display text-[1.75rem] leading-tight font-semibold tracking-tight text-balance sm:text-3xl">{title}</h1>

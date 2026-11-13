@@ -7,7 +7,7 @@ export const LOCALE_LABEL: Record<Locale, string> = { fr: 'Français', ar: 'ال
 
 const en = {
   appName: 'RepairDesk',
-  nav: { board: 'Board', newRepair: 'New repair', newShort: 'New', customers: 'Customers', settings: 'Settings', logout: 'Log out', history: 'History', performance: 'Team performance' },
+  nav: { board: 'Board', newRepair: 'New repair', newShort: 'New', customers: 'Customers', settings: 'Settings', logout: 'Log out', history: 'History', performance: 'Team performance', performanceShort: 'Team' },
   history: {
     title: 'History',
     intro: 'Every repair, including the ones already picked up or cancelled.',
@@ -293,6 +293,9 @@ const en = {
     noPhotos: 'No photos yet. Photograph the phone’s condition at drop-off to avoid disputes later.',
     photoFailed: 'A photo could not be uploaded. Try again.',
     closePhoto: 'Close photo',
+    prevPhoto: 'Previous photo',
+    nextPhoto: 'Next photo',
+    photoCount: 'Photo {n} of {total}',
     print: 'Print',
     receipt: 'Receipt',
     label: 'Label',
@@ -462,7 +465,7 @@ type Dict = typeof en;
 
 const fr: Dict = {
   appName: 'RepairDesk',
-  nav: { board: 'Tableau', newRepair: 'Nouvelle réparation', newShort: 'Nouveau', customers: 'Clients', settings: 'Réglages', logout: 'Se déconnecter', history: 'Historique', performance: 'Rendement' },
+  nav: { board: 'Tableau', newRepair: 'Nouvelle réparation', newShort: 'Nouveau', customers: 'Clients', settings: 'Réglages', logout: 'Se déconnecter', history: 'Historique', performance: 'Rendement', performanceShort: 'Équipe' },
   history: {
     title: 'Historique',
     intro: 'Toutes les réparations, y compris celles déjà remises ou annulées.',
@@ -748,6 +751,9 @@ const fr: Dict = {
     noPhotos: 'Aucune photo. Photographiez l’état du téléphone au dépôt pour éviter les litiges.',
     photoFailed: 'Une photo n’a pas pu être envoyée. Réessayez.',
     closePhoto: 'Fermer la photo',
+    prevPhoto: 'Photo précédente',
+    nextPhoto: 'Photo suivante',
+    photoCount: 'Photo {n} sur {total}',
     print: 'Imprimer',
     receipt: 'Reçu',
     label: 'Étiquette',
@@ -915,7 +921,7 @@ const fr: Dict = {
 
 const ar: Dict = {
   appName: 'RepairDesk',
-  nav: { board: 'اللوحة', newRepair: 'إصلاح جديد', newShort: 'جديد', customers: 'العملاء', settings: 'الإعدادات', logout: 'تسجيل الخروج', history: 'السجل', performance: 'أداء الفريق' },
+  nav: { board: 'اللوحة', newRepair: 'إصلاح جديد', newShort: 'جديد', customers: 'العملاء', settings: 'الإعدادات', logout: 'تسجيل الخروج', history: 'السجل', performance: 'أداء الفريق', performanceShort: 'الفريق' },
   history: {
     title: 'السجل',
     intro: 'كل الإصلاحات، بما فيها التي سُلّمت أو أُلغيت.',
@@ -1201,6 +1207,9 @@ const ar: Dict = {
     noPhotos: 'لا توجد صور. صوّر حالة الهاتف عند الاستلام لتجنّب أي خلاف لاحقاً.',
     photoFailed: 'تعذّر رفع صورة. حاول مرة أخرى.',
     closePhoto: 'إغلاق الصورة',
+    prevPhoto: 'الصورة السابقة',
+    nextPhoto: 'الصورة التالية',
+    photoCount: 'الصورة {n} من {total}',
     print: 'طباعة',
     receipt: 'الإيصال',
     label: 'الملصق',

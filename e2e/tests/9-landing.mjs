@@ -56,6 +56,18 @@ await desk.p.click('summary:has-text("Combien ça coûte")');
 await desk.p.waitForSelector('details[open] >> text=essai est gratuit');
 log('5. FAQ opens OK');
 
+// Tab icon + home-screen icons + manifest (what "Add to home screen" uses on Android and iPhone)
+const links = await desk.p.evaluate(() => [...document.querySelectorAll('link[rel=icon], link[rel=apple-touch-icon], link[rel=manifest]')].map((l) => l.getAttribute('href')));
+for (const href of ['/favicon.ico', '/icons/icon.svg', '/icons/apple-touch-icon.png', '/manifest.webmanifest']) check(links.includes(href), `page links ${href}`);
+const manifest = await (await desk.p.request.get(`${BASE}/manifest.webmanifest`)).json();
+check(manifest.name === 'RepairDesk' && manifest.display === 'standalone', 'manifest name + standalone');
+for (const icon of manifest.icons) {
+  const r = await desk.p.request.get(`${BASE}${icon.src}`);
+  check(r.status() === 200 && r.headers()['content-type'] === 'image/png', `manifest icon ${icon.src} served`);
+}
+check(manifest.icons.some((i) => i.purpose === 'maskable'), 'a maskable icon for Android');
+log('6. icons + web app manifest OK');
+
 await browser.close();
 log(errors.length ? 'BROWSER ERRORS:\n' + errors.join('\n') : 'no browser console/page errors');
 if (errors.length) process.exit(1);
