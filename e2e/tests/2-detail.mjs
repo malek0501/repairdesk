@@ -65,13 +65,21 @@ log('   invalid price rejected OK');
 await page.click('button:has-text("Annuler")');
 
 // ---- photo upload straight to the signed URL
-await page.setInputFiles('#photo-input', JPG);
-await page.waitForSelector('ul img', { timeout: 15000 });
-log('5. photo uploaded and displayed OK');
-await page.click('ul img');
+await page.setInputFiles('#photo-input', [JPG, JPG, JPG]);
+await page.waitForFunction(() => document.querySelectorAll('ul img').length === 3, null, { timeout: 20000 });
+log('5. 3 photos uploaded and displayed OK');
+await page.locator('ul img').first().click();
 await page.waitForSelector('[role=dialog] img');
-log('   lightbox opens OK');
-await page.keyboard.press('Escape'); await page.click('[role=dialog] button').catch(() => {}); await settle(500);
+await page.waitForSelector('[role=dialog] p:has-text("1 / 3")');
+// the viewer covers the whole screen (not only the ticket card)
+const box = await page.locator('[role=dialog]').boundingBox();
+check(box && box.x === 0 && box.y === 0 && box.width === 1360 && box.height === 900, 'viewer covers the whole window');
+await page.keyboard.press('ArrowRight'); await page.waitForSelector('[role=dialog] p:has-text("2 / 3")');
+await page.click('[role=dialog] button[aria-label="Photo suivante"]'); await page.waitForSelector('[role=dialog] p:has-text("3 / 3")');
+await page.click('[role=dialog] button[aria-label="Photo 1 sur 3"]'); await page.waitForSelector('[role=dialog] p:has-text("1 / 3")');
+await settle(500); await page.screenshot({ path: `${OUT}/20b-photo-viewer-desktop.png` });
+await page.keyboard.press('Escape'); await page.waitForSelector('[role=dialog]', { state: 'detached' });
+log('   full-screen viewer: arrows, keyboard, thumbnails, Escape OK');
 
 // ---- PDFs through the authenticated route
 const id = ticketUrl.split('/').pop();
@@ -137,7 +145,12 @@ await page.click('button[type=submit]'); await page.waitForURL(/board\?created=2
 const mob = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ar' });
 const m = await mob.newPage();
 m.on('console', (x) => x.type() === 'error' && errors.push(`mobile console ${x.text()}`));
-await m.goto(`${BASE}/ar/login`); await m.fill('#email', email); await m.fill('#password', 'correct-horse-battery');
+for (const loc of ['fr', 'en', 'ar']) {
+  await m.goto(`${BASE}/${loc}/login`);
+  check(await m.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${loc} login page fits a phone (no pinch-zoom)`);
+}
+log('   login page fits the phone screen in fr/en/ar OK');
+await m.fill('#email', email); await m.fill('#password', 'correct-horse-battery');
 await m.click('button[type=submit]'); await m.waitForURL('**/ar/board');
 await m.goto(`${BASE}/ar/tickets/${id}`); await m.waitForSelector('h1'); await m.waitForTimeout(1200);
 check(await m.getAttribute('html', 'dir') === 'rtl', 'arabic is rtl');
@@ -145,6 +158,35 @@ const overflow = await m.evaluate(() => document.documentElement.scrollWidth > d
 check(!overflow, 'no horizontal overflow on the mobile detail page');
 await m.screenshot({ path: `${OUT}/24-detail-mobile-ar.png`, fullPage: true });
 log('10. mobile + Arabic detail page OK (RTL, no overflow)');
+
+// ---- mobile photo viewer: full screen, swipe between photos (Arabic: swiping right goes to the NEXT photo)
+const swipe = async (dx) => {
+  const v = m.viewportSize();
+  const y = v.height / 2, x0 = v.width / 2;
+  const cdp = await mob.newCDPSession(m);
+  const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  await touch('touchStart', x0);
+  for (let i = 1; i <= 8; i++) { await touch('touchMove', x0 + (dx * i) / 8); await m.waitForTimeout(16); }
+  await touch('touchEnd', x0 + dx);
+  await m.waitForTimeout(600);
+};
+await m.locator('ul img').first().tap();
+await m.waitForSelector('[role=dialog] p:has-text("1 / 3")');
+const mbox = await m.locator('[role=dialog]').boundingBox();
+check(mbox && mbox.width === 390 && mbox.height === 844, 'mobile viewer is full screen');
+await swipe(160); await m.waitForSelector('[role=dialog] p:has-text("2 / 3")'); await m.waitForTimeout(500);
+await m.screenshot({ path: `${OUT}/24b-photo-viewer-mobile-ar.png` });
+await swipe(-160); await m.waitForSelector('[role=dialog] p:has-text("1 / 3")');
+check((await m.locator('[role=dialog]').count()) === 1, 'swiping does not close the viewer');
+await m.click('[role=dialog] button[aria-label="إغلاق الصورة"]'); await m.waitForSelector('[role=dialog]', { state: 'detached' });
+log('   mobile viewer: full screen, swipe both ways (RTL), close OK');
+
+// ---- mobile dock: every label fits in its slot
+await m.goto(`${BASE}/fr/board`); await m.waitForTimeout(800);
+const clipped = await m.evaluate(() => [...document.querySelectorAll('nav[aria-label=Main] a span')].filter((s) => s.scrollWidth > s.clientWidth + 1).map((s) => s.textContent));
+check(clipped.length === 0, `dock labels fit (clipped: ${clipped.join(', ')})`);
+await m.screenshot({ path: `${OUT}/24c-dock-mobile-fr.png` });
+log('   mobile dock labels fit OK');
 
 await browser.close();
 log(errors.length ? 'BROWSER ERRORS:\n' + errors.join('\n') : 'no browser console/page errors');

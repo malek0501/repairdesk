@@ -42,11 +42,11 @@ export function AppShell({ locale, t, shopName, userName, isOwner, canReports, s
   const uid = useId();
   const active = (href: string) => pathname === href || pathname.startsWith(href + '/');
 
-  const nav: Array<{ href: string; label: string; Icon: LucideIcon }> = [
+  const nav: Array<NavItem> = [
     { href: `/${locale}/board`, label: t.nav.board, Icon: LayoutGrid },
     { href: `/${locale}/history`, label: t.nav.history, Icon: History },
     { href: `/${locale}/customers`, label: t.nav.customers, Icon: Users },
-    ...(canReports ? [{ href: `/${locale}/performance`, label: t.nav.performance, Icon: BarChart3 }] : []),
+    ...(canReports ? [{ href: `/${locale}/performance`, label: t.nav.performance, short: t.nav.performanceShort, Icon: BarChart3 }] : []),
     { href: `/${locale}/settings`, label: t.nav.settings, Icon: Settings },
     ...(isOwner ? [{ href: `/${locale}/billing`, label: t.billing.nav, Icon: CreditCard }] : []),
   ];
@@ -150,13 +150,21 @@ export function AppShell({ locale, t, shopName, userName, isOwner, canReports, s
   );
 }
 
-function DockLink({ item, isActive, uid }: { item: { href: string; label: string; Icon: LucideIcon }; isActive: boolean; uid: string }) {
-  const { href, label, Icon } = item;
+interface NavItem {
+  href: string;
+  label: string;
+  /** Shorter label for the narrow mobile dock (the full one stays as the accessible name). */
+  short?: string;
+  Icon: LucideIcon;
+}
+
+function DockLink({ item, isActive, uid }: { item: NavItem; isActive: boolean; uid: string }) {
+  const { href, label, short, Icon } = item;
   return (
-    <Link href={href} aria-current={isActive ? 'page' : undefined} className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[0.7rem] font-semibold ${isActive ? 'text-primary' : 'text-muted'}`}>
+    <Link href={href} aria-label={short ? label : undefined} aria-current={isActive ? 'page' : undefined} className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 text-[0.7rem] font-semibold ${isActive ? 'text-primary' : 'text-muted'}`}>
       {isActive && <motion.span layoutId={`${uid}-dock`} className="absolute inset-x-2 inset-y-1 rounded-2xl bg-primary-soft" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
       <Icon aria-hidden className="relative size-6" strokeWidth={isActive ? 2.4 : 2} />
-      <span className="relative">{label}</span>
+      <span className="relative max-w-full truncate px-1" aria-hidden={short ? true : undefined}>{short ?? label}</span>
     </Link>
   );
 }

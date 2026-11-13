@@ -1,9 +1,10 @@
 'use client';
 
-import { AlertCircle, Camera, Loader2, X } from 'lucide-react';
+import { AlertCircle, Camera, Loader2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { PhotoViewer } from './photo-viewer';
 import { refreshTicket, requestPhotoSlot } from '@/app/actions/ticket-detail';
 import type { PhotoItem } from '@/lib/api';
 import type { Dict, Locale } from '@/lib/i18n';
@@ -59,7 +60,8 @@ export function PhotoGallery({ ticketId, photos, locale, t, canAdd }: { ticketId
     if (input.current) input.current.value = '';
   };
 
-  const current = photos.find((p) => p.id === open);
+  const openIndex = photos.findIndex((p) => p.id === open);
+  const close = useCallback(() => setOpen(null), []);
 
   return (
     <div>
@@ -98,23 +100,7 @@ export function PhotoGallery({ ticketId, photos, locale, t, canAdd }: { ticketId
       )}
 
       <AnimatePresence>
-        {current && (
-          <motion.div
-            className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4 backdrop-blur-sm"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setOpen(null)}
-            role="dialog"
-            aria-modal="true"
-          >
-            <button type="button" aria-label={t.detail.closePhoto} onClick={() => setOpen(null)} className="absolute end-4 top-4 grid size-12 place-items-center rounded-full bg-white/15 text-white">
-              <X aria-hidden className="size-6" />
-            </button>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <motion.img src={ORIGIN + current.url} alt="" className="max-h-[85dvh] max-w-full rounded-2xl object-contain shadow-2xl" initial={{ scale: 0.94 }} animate={{ scale: 1 }} onClick={(e) => e.stopPropagation()} />
-          </motion.div>
-        )}
+        {openIndex >= 0 && <PhotoViewer key="viewer" urls={photos.map((p) => ORIGIN + p.url)} start={openIndex} t={t} onClose={close} />}
       </AnimatePresence>
     </div>
   );
