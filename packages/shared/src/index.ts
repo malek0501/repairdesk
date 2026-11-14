@@ -299,7 +299,23 @@ export const createPartSchema = z.object({
 });
 export type CreatePartInput = z.infer<typeof createPartSchema>;
 
-export const updatePartSchema = createPartSchema.omit({ stock: true }).partial().extend({ archived: z.boolean().optional() });
+/**
+ * Changes to a part: only the fields sent are changed. Written out WITHOUT defaults on purpose: with zod 4, `.partial()`
+ * of a schema with defaults would fill them in, and archiving a part ({ archived: true }) would wipe its prices.
+ */
+export const updatePartSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    compatible: z.string().trim().max(300),
+    quality: z.enum(PART_QUALITIES),
+    costPrice: money,
+    sellPrice: money.nullable(),
+    supplier: z.string().trim().max(120),
+    supplierPhone: phoneE164.nullable(),
+    minStock: z.number().int().min(0).max(100000),
+    archived: z.boolean(),
+  })
+  .partial();
 export type UpdatePartInput = z.infer<typeof updatePartSchema>;
 
 /** Stock received from a supplier (+), counted again (±) or returned to the supplier (−). */

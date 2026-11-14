@@ -116,6 +116,16 @@ describe('optional modules', () => {
       for (const g of list) for (const item of g.items) expect(item.toOrder).toBeGreaterThan(0);
     });
 
+    it('changing one field of a part keeps the others (archiving does not wipe prices)', async () => {
+      const shop = await registerShop(app, 'Stock Edit');
+      await http().put('/api/v1/tickets/modules').set(shop.auth).send({ stock: true }).expect(200);
+      const p = (await part(shop, { stock: 3, sellPrice: 120000, supplier: 'Fournisseur A', minStock: 2 }).expect(201)).body;
+      const renamed = (await http().patch(`/api/v1/parts/${p.id}`).set(shop.auth).send({ name: 'Écran iPhone 11 (OLED)' }).expect(200)).body;
+      expect(renamed).toMatchObject({ name: 'Écran iPhone 11 (OLED)', cost_price: 65000, sell_price: 120000, supplier: 'Fournisseur A', min_stock: 2 });
+      const archived = (await http().patch(`/api/v1/parts/${p.id}`).set(shop.auth).send({ archived: true }).expect(200)).body;
+      expect(archived).toMatchObject({ archived: true, cost_price: 65000, sell_price: 120000, supplier: 'Fournisseur A', min_stock: 2, stock: 3 });
+    });
+
     it('keeps each shop’s parts to itself', async () => {
       const a = await registerShop(app, 'Stock A');
       const b = await registerShop(app, 'Stock B');
