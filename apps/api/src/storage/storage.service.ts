@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'crypto';
-import { mkdir, readFile, writeFile } from 'fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'fs/promises';
 import { dirname, resolve } from 'path';
 import { AppConfig } from '../config/app-config';
 
@@ -50,6 +50,19 @@ export class StorageService {
 
   get(key: string): Promise<Buffer> {
     return readFile(this.path(key));
+  }
+
+  /** Deletes a stored file (no error when it is already gone). */
+  async remove(key: string) {
+    await rm(this.path(key), { force: true });
+  }
+
+  /**
+   * Key of a shop-page photo. Fixed per place, so a new upload overwrites the old one: a shop can never pile up files.
+   * Uses fixed UUIDs to fit the key pattern (<shop>/<namespace>/<file>.jpg) shared with repair photos.
+   */
+  static siteKey(shopId: string, slot: 'hero' | 'shop') {
+    return `${shopId}/00000000-0000-4000-8000-00000000517e/00000000-0000-4000-8000-00000000000${slot === 'hero' ? '1' : '2'}.jpg`;
   }
 
   private path(key: string) {

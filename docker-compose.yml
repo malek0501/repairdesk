@@ -41,6 +41,10 @@ x-api-env: &api-env
   TWILIO_FROM: ${TWILIO_FROM:-}
   WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
   WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+  # Optional AI assistant (shops switch the "ai" module on). Empty key = assistant off everywhere. Capped per shop and month.
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
+  AI_MONTHLY_LIMIT: ${AI_MONTHLY_LIMIT:-200}
 
 # Without a cap, Docker's default json-file logs grow forever and eventually fill the server's disk.
 x-logging: &logging

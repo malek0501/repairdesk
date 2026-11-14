@@ -1,8 +1,10 @@
-import { Ban, CheckCircle2, Search, Wrench } from 'lucide-react';
+import { Ban, CheckCircle2, Search, Store, Wrench } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { LocaleSwitcher } from '@/components/locale-switcher';
 import { QuoteDecision } from '@/components/quote-decision';
+import { ReviewForm } from '@/components/review-form';
 import { StatusBadge } from '@/components/status-badge';
 import { formatMoney } from '@/lib/countries';
 import { publicGet, type PublicTicket } from '@/lib/api';
@@ -46,6 +48,8 @@ export default async function TrackingPage({ params }: { params: Promise<{ local
   }
 
   const fmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  // The promise is a day (kept until the end of the working day), so no hour is shown for it.
+  const dayFmt = new Intl.DateTimeFormat(locale, { dateStyle: 'full' });
   const step = STEP[ticket.status] ?? 0;
   const done = ticket.status === 'ready' || ticket.status === 'picked_up';
   const cancelled = ticket.status === 'cancelled';
@@ -84,11 +88,20 @@ export default async function TrackingPage({ params }: { params: Promise<{ local
           )}
 
           <dl className="mt-7 space-y-1.5 text-center text-sm text-muted">
-            {ticket.promised_at && !done && !cancelled && <div><dd className="font-semibold text-fg">{fill(t.track.readyBy, { date: fmt.format(new Date(ticket.promised_at)) })}</dd></div>}
+            {ticket.promised_at && !done && !cancelled && <div><dd className="font-semibold text-fg">{fill(t.track.readyBy, { date: dayFmt.format(new Date(ticket.promised_at)) })}</dd></div>}
+            {ticket.warranty_until && new Date(ticket.warranty_until).getTime() > Date.now() && (
+              <div><dd className="font-semibold" style={{ color: 'var(--success)' }}>{fill(t.track.warrantyUntil, { date: dayFmt.format(new Date(ticket.warranty_until)) })}</dd></div>
+            )}
             <div><dd>{fill(t.track.updated, { date: fmt.format(new Date(ticket.updated_at)) })}</dd></div>
           </dl>
         </div>
       </div>
+      {ticket.can_review && <ReviewForm token={token} locale={locale} t={t} />}
+      {ticket.shop_slug && (
+        <Link href={`/${locale}/s/${ticket.shop_slug}`} className="btn btn-ghost mt-5 w-full">
+          <Store aria-hidden className="size-4" /> {t.track.shopPage}
+        </Link>
+      )}
     </>,
   );
 }

@@ -5,9 +5,10 @@ import { PhotosService } from './photos.service';
 import { QuotesService } from './quotes.service';
 import { ReceiptService } from './receipt.service';
 import { TicketsService } from './tickets.service';
+import { TimerController, TimerService } from './timer.service';
 
 @Module({
-  controllers: [TicketsController, PublicTicketsController],
-  providers: [TicketsService, QuotesService, PhotosService, ReceiptService, CryptoService],
+  controllers: [TicketsController, PublicTicketsController, TimerController],
+  providers: [TicketsService, QuotesService, PhotosService, ReceiptService, CryptoService, TimerService],
 })
 export class TicketsModule {}

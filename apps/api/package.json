@@ -12,6 +12,7 @@
     "invite": "nest build && node dist/cli/invites.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0",
     "@nestjs/common": "^11.2.9",
     "@nestjs/core": "^11.2.9",
     "@nestjs/jwt": "^11.0.2",

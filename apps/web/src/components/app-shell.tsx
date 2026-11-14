@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, CreditCard, History, LayoutGrid, LogOut, Plus, Settings, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react';
+import { BarChart3, CreditCard, History, LayoutGrid, LogOut, Package, Plus, Settings, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -18,6 +18,8 @@ interface Props {
   /** Owner or manager: may see the team performance page. */
   canReports: boolean;
   subscription: Subscription;
+  /** The stock module is on: show the Stock screen in the menu. */
+  showStock?: boolean;
   children: React.ReactNode;
 }
 
@@ -37,7 +39,7 @@ function Avatar({ name, size = 'size-10' }: { name: string; size?: string }) {
   );
 }
 
-export function AppShell({ locale, t, shopName, userName, isOwner, canReports, subscription, children }: Props) {
+export function AppShell({ locale, t, shopName, userName, isOwner, canReports, subscription, showStock = false, children }: Props) {
   const pathname = usePathname();
   const uid = useId();
   const active = (href: string) => pathname === href || pathname.startsWith(href + '/');
@@ -47,6 +49,7 @@ export function AppShell({ locale, t, shopName, userName, isOwner, canReports, s
     { href: `/${locale}/history`, label: t.nav.history, Icon: History },
     { href: `/${locale}/customers`, label: t.nav.customers, Icon: Users },
     ...(canReports ? [{ href: `/${locale}/performance`, label: t.nav.performance, short: t.nav.performanceShort, Icon: BarChart3 }] : []),
+    ...(showStock ? [{ href: `/${locale}/stock`, label: t.nav.stock, Icon: Package }] : []),
     { href: `/${locale}/settings`, label: t.nav.settings, Icon: Settings },
     ...(isOwner ? [{ href: `/${locale}/billing`, label: t.billing.nav, Icon: CreditCard }] : []),
   ];
@@ -110,6 +113,11 @@ export function AppShell({ locale, t, shopName, userName, isOwner, canReports, s
           </div>
           <div className="flex items-center gap-1">
             <LocaleSwitcher current={locale} compact />
+            {showStock && (
+              <Link href={`/${locale}/stock`} aria-label={t.nav.stock} className="grid size-11 place-items-center rounded-xl text-muted hover:text-fg">
+                <Package aria-hidden className="size-5" />
+              </Link>
+            )}
             {isOwner && (
               <Link href={`/${locale}/billing`} aria-label={t.billing.nav} className="grid size-11 place-items-center rounded-xl text-muted hover:text-fg">
                 <CreditCard aria-hidden className="size-5" />

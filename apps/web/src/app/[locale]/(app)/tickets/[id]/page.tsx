@@ -1,19 +1,27 @@
-import { BadgeDollarSign, Check, ChevronLeft, Clock, MessageCircle, Phone, Printer, Tag, User, Wrench, XCircle } from 'lucide-react';
+import { BadgeDollarSign, CalendarClock, Check, ChevronLeft, Clock, MessageCircle, Package, Phone, Printer, ShieldCheck, Sparkles, Tag, Timer, TrendingUp, User, Wrench, XCircle } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, unstable_rethrow } from 'next/navigation';
 import { AssignCard } from '@/components/assign-card';
 import { CopyLink } from '@/components/copy-link';
 import { PasscodeReveal } from '@/components/passcode-reveal';
 import { PhotoGallery } from '@/components/photo-gallery';
 import { PriceCard } from '@/components/price-form';
+import { PromisedCard } from '@/components/promised-card';
+import { WarrantyCard } from '@/components/warranty-card';
 import { WhatsappPanel } from '@/components/whatsapp-panel';
 import { QuotePanel } from '@/components/quote-panel';
 import { StatusBadge } from '@/components/status-badge';
 import { TicketActions } from '@/components/ticket-actions';
 import { TicketTimeline } from '@/components/ticket-timeline';
-import { api, ApiError, type Assignee, type Me, type NotificationItem, type PhotoItem, type TicketDetail, type WhatsappLinks } from '@/lib/api';
+import { AiPanel } from '@/components/ai-panel';
+import { MarginCard } from '@/components/margin-card';
+import { TicketParts } from '@/components/ticket-parts';
+import { TimerCard } from '@/components/timer-card';
+import { api, ApiError, type AiStatus, type Assignee, type Me, type NotificationItem, type PhotoItem, type TicketDetail, type TicketPart, type TimerInfo, type WhatsappLinks } from '@/lib/api';
 import { fromMinorUnits } from '@/lib/countries';
+import { dayOf, pickupReminder } from '@/lib/dates';
+import { getModules, getRepairSettings } from '@/lib/shop';
 import { fill, getDict, isLocale } from '@/lib/i18n';
 
 export const metadata: Metadata = { title: 'Repair' };
@@ -47,13 +55,32 @@ export default async function TicketPage({ params }: { params: Promise<{ locale:
     if (err instanceof ApiError && (err.status === 404 || err.status === 400)) notFound();
     throw err;
   }
-  const [me, photos, messages, whatsapp, assignees] = await Promise.all([
+  const [me, photos, messages, whatsapp, assignees, repairs, modules] = await Promise.all([
     api<Me>('/auth/me'),
     api<PhotoItem[]>(`/tickets/${id}/photos`),
     api<{ items: NotificationItem[] }>(`/notifications?ticketId=${id}&limit=10`),
     api<WhatsappLinks>(`/notifications/whatsapp/${id}`),
     api<Assignee[]>('/tickets/assignees').catch(() => [] as Assignee[]),
+    getRepairSettings(),
+    getModules(),
   ]);
+  const reminder = pickupReminder(ticket, repairs.reminderDays, dayOf(new Date(), me.shop.timezone), me.shop.timezone);
+  // Optional modules: each block loads only when the shop switched it on (a failure hides the block, never the page).
+  const optional = async <T,>(on: boolean, path: string): Promise<T | null> => {
+    if (!on) return null;
+    try {
+      return await api<T>(path);
+    } catch (err) {
+      unstable_rethrow(err);
+      return null;
+    }
+  };
+  const [parts, timer, ai] = await Promise.all([
+    optional<TicketPart[]>(modules.stock, `/tickets/${id}/parts`),
+    optional<TimerInfo>(modules.timer, `/tickets/${id}/timer`),
+    optional<AiStatus>(modules.ai, '/ai/status'),
+  ]);
+  const seesMargins = me.user.role === 'owner' || me.user.role === 'manager';
 
   const fmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: me.shop.timezone });
   const when = (iso: string) => fmt.format(new Date(iso));
@@ -114,7 +141,25 @@ export default async function TicketPage({ params }: { params: Promise<{ locale:
 
           {canWrite && open && (
             <Card title={t.wa.title} Icon={MessageCircle} className="order-3">
-              <WhatsappPanel ticketId={ticket.id} status={ticket.status} data={whatsapp} locale={locale} t={t} />
+              {reminder && reminder.waitingDays > 0 && (
+                <p className="mb-4 flex items-center gap-2 rounded-2xl p-3.5 text-sm font-semibold" style={{ background: reminder.due ? 'var(--primary-soft)' : 'var(--surface-2)', color: reminder.due ? 'var(--primary)' : undefined }}>
+                  <Clock aria-hidden className="size-4 shrink-0" /> {fill(t.detail.readyWaiting, { n: reminder.waitingDays })}
+                  {ticket.reminders_sent > 0 && <span className="font-normal text-muted">· {fill(t.detail.remindersSent, { n: ticket.reminders_sent })}</span>}
+                </p>
+              )}
+              <WhatsappPanel ticketId={ticket.id} status={ticket.status} data={whatsapp} locale={locale} t={t} reminderDue={reminder?.due ?? false} />
+            </Card>
+          )}
+
+          {parts && (
+            <Card title={t.parts.title} Icon={Package} className="order-3">
+              <TicketParts ticketId={ticket.id} initial={parts} locale={locale} t={t} currency={me.shop.currency} editable={canWrite && open} canManageStock={seesMargins} />
+            </Card>
+          )}
+
+          {ai?.enabled && canWrite && (
+            <Card title={t.ai.title} Icon={Sparkles} className="order-4">
+              <AiPanel ticketId={ticket.id} customerPhone={ticket.customer_phone} usage={{ used: ai.usedThisMonth, limit: ai.monthlyLimit }} locale={locale} t={t} />
             </Card>
           )}
 
@@ -156,6 +201,28 @@ export default async function TicketPage({ params }: { params: Promise<{ locale:
 
           <Card title={t.detail.assignee} Icon={Wrench} className="order-2">
             <AssignCard ticketId={ticket.id} assignedTo={ticket.assigned_to} assignedName={ticket.assigned_name} assignees={assignees} editable={canWrite && open} locale={locale} t={t} />
+          </Card>
+
+          {(open || ticket.promised_at) && (
+            <Card title={t.detail.promised} Icon={CalendarClock} className="order-2">
+              <PromisedCard ticketId={ticket.id} promisedAt={ticket.promised_at} status={ticket.status} timeZone={me.shop.timezone} locale={locale} t={t} editable={canWrite && open} />
+            </Card>
+          )}
+
+          {timer && (
+            <Card title={t.timer.title} Icon={Timer} className="order-2">
+              <TimerCard ticketId={ticket.id} initial={timer} locale={locale} t={t} editable={canWrite && open} />
+            </Card>
+          )}
+
+          {modules.stock && seesMargins && ticket.parts_cost !== null && (
+            <Card title={t.margin.title} Icon={TrendingUp} className="order-5">
+              <MarginCard price={ticket.final_amount ?? ticket.estimate_amount} partsCost={ticket.parts_cost} minPct={repairs.minMarginPct} currency={me.shop.currency} locale={locale} t={t} />
+            </Card>
+          )}
+
+          <Card title={t.detail.warranty} Icon={ShieldCheck} className="order-5">
+            <WarrantyCard ticketId={ticket.id} days={ticket.warranty_days} pickedUpAt={ticket.picked_up_at} status={ticket.status} timeZone={me.shop.timezone} locale={locale} t={t} editable={canWrite && open} />
           </Card>
 
           <Card title={t.detail.photos} className="order-3">

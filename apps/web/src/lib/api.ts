@@ -19,6 +19,20 @@ export class ApiError extends Error {
   }
 }
 
+/** Sends raw bytes (an image) to the API as the signed-in user. Throws ApiError on non-2xx. */
+export async function apiUpload<T>(path: string, data: Blob, contentType: string): Promise<T> {
+  const token = await getAccessToken();
+  const res = await fetch(API_URL + path, {
+    method: 'PUT',
+    headers: { ...(await clientIp()), ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': contentType },
+    body: data,
+    cache: 'no-store',
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, body);
+  return body as T;
+}
+
 /** Authenticated call from server components / server actions. Throws ApiError on non-2xx. */
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const token = await getAccessToken();
@@ -97,7 +111,152 @@ export interface WhatsappLinks {
   phone: string;
   valid: boolean;
   optedOut: boolean;
-  links: Array<{ event: 'ticket_received' | 'awaiting_approval' | 'awaiting_parts' | 'ready'; body: string; url: string }>;
+  links: Array<{ event: 'ticket_received' | 'awaiting_approval' | 'awaiting_parts' | 'ready' | 'pickup_reminder'; body: string; url: string }>;
+}
+
+/** Shop defaults for repairs: warranty after hand-back, and pick-up reminder days after "Ready". */
+export interface RepairSettings {
+  warrantyDays: number;
+  reminderDays: number[];
+  /** Days in the same stage before the board flags a repair as stuck (0 = off). */
+  stuckDays: number;
+  /** The shop's own common-issue buttons (empty = built-in list). */
+  issues: string[];
+  /** Minimum margin in % of the price (0 = no warning). */
+  minMarginPct: number;
+}
+
+export const DEFAULT_REPAIRS: RepairSettings = { warrantyDays: 0, reminderDays: [], stuckDays: 0, issues: [], minMarginPct: 0 };
+
+/** Optional modules the owner switched on. */
+export interface Modules {
+  stock: boolean;
+  timer: boolean;
+  publicPage: boolean;
+  ai: boolean;
+}
+export const NO_MODULES: Modules = { stock: false, timer: false, publicPage: false, ai: false };
+
+export interface Part {
+  id: string;
+  name: string;
+  compatible: string;
+  quality: 'original' | 'compatible';
+  /** Purchase price (minor units); null for people who may not see costs. */
+  cost_price: number | null;
+  sell_price: number | null;
+  supplier: string;
+  supplier_phone: string | null;
+  min_stock: number;
+  stock: number;
+  archived: boolean;
+  /** Quantity repairs are waiting for. */
+  waiting: number;
+  low: boolean;
+}
+
+export interface PartMove {
+  id: string;
+  delta: number;
+  reason: 'initial' | 'import' | 'purchase' | 'adjust' | 'return' | 'used' | 'unused';
+  note: string;
+  created_at: string;
+  ticket_id: string | null;
+  ticket_number: number | null;
+  actor_name: string | null;
+}
+
+export interface TicketPart {
+  id: string;
+  part_id: string;
+  name: string;
+  quality: 'original' | 'compatible';
+  quantity: number;
+  status: 'used' | 'waiting';
+  /** Null for people who may not see costs. */
+  unit_cost: number | null;
+  stock: number;
+}
+
+export interface ShoppingGroup {
+  supplier: string;
+  supplierPhone: string | null;
+  items: Array<{ id: string; name: string; quality: string; stock: number; minStock: number; waiting: number; toOrder: number }>;
+}
+
+export interface PriceHint {
+  count: number;
+  median: number | null;
+  min: number | null;
+  max: number | null;
+  medianHours: number | null;
+}
+
+export interface TimerInfo {
+  totalMinutes: number;
+  mySince: string | null;
+  running: Array<{ name: string; since: string }>;
+}
+
+export interface MarginsReport {
+  from: string;
+  to: string;
+  minMarginPct: number;
+  totals: { repairs: number; revenue: number; partsCost: number; margin: number };
+  byType: Array<{ kind: string; repairs: number; revenue: number; partsCost: number; margin: number }>;
+  lowMargin: Array<{ id: string; number: number; device: string; price: number; partsCost: number }>;
+}
+
+export interface ShopProfile {
+  slug: string | null;
+  address: string;
+  hours: string;
+  about: string;
+  whatsapp: string | null;
+  mapsUrl: string | null;
+  prices: Array<{ label: string; price: number }>;
+  reviews: boolean;
+  /** Look of the page, accent colour, and what each image place shows (one of our photos, none, or the shop's own). */
+  template: 'atelier' | 'lumiere' | 'vitrine';
+  accent: 'amber' | 'blue' | 'emerald' | 'rose' | 'violet';
+  heroImage: SiteImageChoice;
+  shopImage: SiteImageChoice;
+  /** Upload time of the shop's own photo per place (absent = none uploaded). Set by the server only. */
+  uploads?: Partial<Record<'hero' | 'shop', number>>;
+}
+
+export type SiteImageChoice = 'lamp' | 'bench' | 'board' | 'none' | 'upload';
+
+export interface ReviewItem {
+  id: string;
+  rating: number;
+  comment: string;
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: string;
+  ticket_number: number;
+  ticket_id: string;
+}
+
+export interface PublicShop {
+  name: string;
+  slug: string;
+  currency: string;
+  locale: string;
+  profile: Partial<Omit<ShopProfile, 'slug'>>;
+  /** The shop's default warranty in days. */
+  warrantyDays: number;
+  /** Repairs handed back to customers (the page shows it from 20 on). */
+  repairsDone: number;
+  rating: number | null;
+  reviewsCount: number;
+  reviews: Array<{ rating: number; comment: string; month: string }>;
+}
+
+export interface AiStatus {
+  serverReady: boolean;
+  enabled: boolean;
+  usedThisMonth: number;
+  monthlyLimit: number;
 }
 
 export interface Me {
@@ -118,6 +277,19 @@ export interface TicketCard {
   model: string;
   updated_at: string;
   promised_at: string | null;
+  /** Days of warranty after hand-back (null for repairs made before warranties existed). */
+  warranty_days: number | null;
+  /** Last time it became Ready / was handed back (from the history). */
+  ready_at: string | null;
+  picked_up_at: string | null;
+  /** Pick-up reminders opened in WhatsApp since it became Ready. */
+  reminders_sent: number;
+  /** When it entered its current stage. */
+  status_at: string;
+  /** Purchase cost of the parts taken from stock; null for people who may not see costs. */
+  parts_cost: number | null;
+  /** Parts the repair is still waiting for. */
+  parts_waiting: number;
   quote_status: 'pending' | 'accepted' | 'declined' | 'withdrawn' | 'expired' | null;
   assigned_name: string | null;
 }
@@ -201,6 +373,12 @@ export interface PublicTicket {
   shop_name: string;
   promised_at: string | null;
   updated_at: string;
+  /** Set once the device was handed back with a warranty. */
+  warranty_until: string | null;
+  /** The shop's public page, when it has one. */
+  shop_slug: string | null;
+  /** The repair is finished and has no review yet. */
+  can_review: boolean;
   quote: PublicQuote | null;
 }
 
@@ -270,8 +448,11 @@ export interface HistoryPage {
 export interface PerformanceReport {
   from: string;
   to: string;
-  people: Array<{ id: string; name: string; role: string; active: boolean; completed: number; diagnosed: number; avgHours: number | null; revenue: number }>;
-  totals: { completed: number; diagnosed: number; revenue: number; avgHours: number | null };
+  people: Array<{
+    id: string; name: string; role: string; active: boolean; completed: number; diagnosed: number; avgHours: number | null; revenue: number;
+    partsCost: number; margin: number; workedMinutes: number; openNow: number; lateNow: number;
+  }>;
+  totals: { completed: number; diagnosed: number; revenue: number; partsCost: number; avgHours: number | null };
 }
 
 export interface Assignee {

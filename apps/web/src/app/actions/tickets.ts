@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { api, ApiError, type Me } from '@/lib/api';
 import { countryByCode, toInternational, toMinorUnits } from '@/lib/countries';
+import { addDays, dayOf, PROMISE_HOUR, zonedDayToIso } from '@/lib/dates';
 import { getDict, isLocale } from '@/lib/i18n';
 
 export interface MoveResult {
@@ -38,7 +39,7 @@ export async function createRepairAction(locale: string, _prev: RepairState, for
   const t = getDict(locale).repair;
 
   const values: Record<string, string> = Object.fromEntries(
-    ['phone', 'name', 'brand', 'model', 'imei', 'problem', 'estimate', 'passcode'].map((k) => [k, str(form, k)]),
+    ['phone', 'name', 'brand', 'model', 'imei', 'problem', 'estimate', 'passcode', 'promised'].map((k) => [k, str(form, k)]),
   );
   const fields: Record<string, string> = {};
   const imei = str(form, 'imei').replace(/\s/g, '');
@@ -54,6 +55,14 @@ export async function createRepairAction(locale: string, _prev: RepairState, for
 
     const estimate = toMinorUnits(str(form, 'estimate'), me.shop.currency);
     if (Number.isNaN(estimate)) fields.estimate = t.errAmount;
+
+    // "Ready by" is a day in the shop's time zone, kept until the end of the working day.
+    let promisedAt: string | null = null;
+    if (values.promised) {
+      promisedAt = zonedDayToIso(values.promised, PROMISE_HOUR, me.shop.timezone);
+      const today = dayOf(new Date(), me.shop.timezone);
+      if (!promisedAt || values.promised < today || values.promised > addDays(today, 366)) fields.promised = t.errDate;
+    }
 
     if (Object.keys(fields).length) return { fields, values };
 
@@ -72,6 +81,7 @@ export async function createRepairAction(locale: string, _prev: RepairState, for
         device: { brand: str(form, 'brand'), model: str(form, 'model'), ...(imei ? { imei } : {}) },
         problem: str(form, 'problem'),
         ...(estimate !== null ? { estimateAmount: estimate } : {}),
+        ...(promisedAt ? { promisedAt } : {}),
         ...(str(form, 'passcode') ? { passcode: str(form, 'passcode') } : {}),
         ...(/^[0-9a-f-]{36}$/i.test(str(form, 'assignee')) ? { assignedTo: str(form, 'assignee') } : {}),
       },

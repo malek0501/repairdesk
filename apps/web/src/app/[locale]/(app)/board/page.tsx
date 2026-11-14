@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { BoardView } from '@/components/board-view';
 import { PageHeader } from '@/components/page-header';
 import { api, type Board, type Me } from '@/lib/api';
+import { getRepairSettings } from '@/lib/shop';
 import { fill, getDict, isLocale } from '@/lib/i18n';
 
 export const metadata: Metadata = { title: 'Board' };
@@ -21,7 +22,11 @@ export default async function BoardPage({
   const { created } = await searchParams;
   const t = getDict(locale);
 
-  const [board, me] = await Promise.all([api<Board>('/tickets/board'), api<Me>('/auth/me')]);
+  const [board, me, repairs] = await Promise.all([
+    api<Board>('/tickets/board'),
+    api<Me>('/auth/me'),
+    getRepairSettings(),
+  ]);
   const createdNumber = created && /^\d{1,9}$/.test(created) ? Number(created) : null;
 
   return (
@@ -42,7 +47,7 @@ export default async function BoardPage({
         </div>
       )}
 
-      <BoardView board={board} locale={locale} t={t} currency={me.shop.currency} />
+      <BoardView board={board} locale={locale} t={t} currency={me.shop.currency} reminderDays={repairs.reminderDays} stuckDays={repairs.stuckDays} />
     </div>
   );
 }

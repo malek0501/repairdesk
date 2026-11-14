@@ -17,6 +17,8 @@ export const PERMISSIONS = [
   'users:manage',
   'notifications:manage',
   'billing:read',
+  /** Edit the parts catalog, receive stock, see purchase prices and margins. */
+  'stock:manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -32,6 +34,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'payments:write',
     'reports:read',
     'notifications:manage',
+    'stock:manage',
   ],
   // A technician who takes the orders at the counter must be able to register a new customer (but not edit or delete one).
   technician: ['customers:read', 'customers:create', 'tickets:read', 'tickets:write'],
@@ -176,6 +179,8 @@ export const createTicketSchema = z.object({
   problem: z.string().trim().min(2).max(2000),
   estimateAmount: money.optional(),
   promisedAt: z.string().datetime().optional(),
+  /** Days of warranty after the device is handed back; the shop's default when omitted. */
+  warrantyDays: z.number().int().min(0).max(730).optional(),
   passcode: z.string().max(100).optional(),
   assignedTo: z.string().uuid().optional(),
 });
@@ -187,6 +192,7 @@ export const updateTicketSchema = z.object({
   finalAmount: money.nullable().optional(),
   promisedAt: z.string().datetime().nullable().optional(),
   assignedTo: z.string().uuid().nullable().optional(),
+  warrantyDays: z.number().int().min(0).max(730).optional(),
 });
 export type UpdateTicketInput = z.infer<typeof updateTicketSchema>;
 
@@ -230,6 +236,148 @@ export type PerformanceQuery = z.infer<typeof performanceQuerySchema>;
 export const assignmentSettingsSchema = z.object({ autoCreator: z.boolean() });
 export type AssignmentSettings = z.infer<typeof assignmentSettingsSchema>;
 
+/**
+ * Shop settings for repairs: default warranty (days after hand-back, 0 = none) and when to remind customers whose device
+ * is ready but not collected (days after "Ready", e.g. [3, 7]; empty = no reminders).
+ */
+const repairSettingsFields = {
+  warrantyDays: z.number().int().min(0).max(730),
+  reminderDays: z
+    .array(z.number().int().min(1).max(90))
+    .max(3)
+    .refine((d) => d.every((v, i) => i === 0 || v > d[i - 1]), 'Days must be increasing'),
+  /** A repair that stays this many days in the same stage (not Ready) is flagged "stuck" on the board. 0 = off. */
+  stuckDays: z.number().int().min(0).max(60),
+  /** The shop's own "common issues" buttons on the new-repair form (empty = the built-in list). */
+  issues: z.array(z.string().trim().min(1).max(40)).max(20),
+  /** Warn when a repair's margin (price minus parts cost) is below this % of the price. 0 = off. */
+  minMarginPct: z.number().int().min(0).max(90),
+};
+export const repairSettingsSchema = z.object(repairSettingsFields);
+export type RepairSettings = z.infer<typeof repairSettingsSchema>;
+export const DEFAULT_REPAIR_SETTINGS: RepairSettings = { warrantyDays: 30, reminderDays: [3, 7], stuckDays: 3, issues: [], minMarginPct: 0 };
+/** Saving one part of the settings keeps the rest (the API merges with what is stored). No defaults here on purpose. */
+export const updateRepairSettingsSchema = z.object(repairSettingsFields).partial();
+export type UpdateRepairSettings = z.infer<typeof updateRepairSettingsSchema>;
+
+// ---------- Optional modules (each switched on by the owner in Settings; nothing is required to start) ----------
+
+export const MODULES = ['stock', 'timer', 'publicPage', 'ai'] as const;
+export type ModuleName = (typeof MODULES)[number];
+/** Partial on purpose: switching one module on or off leaves the others as they are. */
+export const modulesSchema = z.object({ stock: z.boolean(), timer: z.boolean(), publicPage: z.boolean(), ai: z.boolean() }).partial();
+export type ModuleSettings = Required<z.infer<typeof modulesSchema>>;
+export const DEFAULT_MODULES: ModuleSettings = { stock: false, timer: false, publicPage: false, ai: false };
+
+/** "What do we usually charge for this?": past repairs of the same model whose description starts like this issue. */
+export const priceHintQuerySchema = z.object({
+  model: z.string().trim().min(1).max(100),
+  issue: z.string().trim().max(60).optional(),
+});
+export type PriceHintQuery = z.infer<typeof priceHintQuerySchema>;
+
+// ---------- Parts & stock ----------
+
+const phoneE164 = z.string().trim().regex(/^\+[1-9][0-9]{6,14}$/, 'Use the international format, e.g. +21612345678');
+export const PART_QUALITIES = ['original', 'compatible'] as const;
+
+export const createPartSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  /** Free text: "iPhone 11, iPhone 11 Pro". */
+  compatible: z.string().trim().max(300).default(''),
+  quality: z.enum(PART_QUALITIES).default('compatible'),
+  /** Purchase price, minor units. */
+  costPrice: money.default(0),
+  /** Usual selling price of the part (optional), minor units. */
+  sellPrice: money.nullable().default(null),
+  supplier: z.string().trim().max(120).default(''),
+  supplierPhone: phoneE164.nullable().default(null),
+  /** Alert when the stock falls to this level or below. */
+  minStock: z.number().int().min(0).max(100000).default(1),
+  /** Stock on hand when the part is created (later changes go through stock moves). */
+  stock: z.number().int().min(0).max(100000).default(0),
+});
+export type CreatePartInput = z.infer<typeof createPartSchema>;
+
+export const updatePartSchema = createPartSchema.omit({ stock: true }).partial().extend({ archived: z.boolean().optional() });
+export type UpdatePartInput = z.infer<typeof updatePartSchema>;
+
+/** Stock received from a supplier (+), counted again (±) or returned to the supplier (−). */
+export const stockMoveSchema = z.object({
+  delta: z.number().int().min(-100000).max(100000).refine((d) => d !== 0, 'Cannot be 0'),
+  reason: z.enum(['purchase', 'adjust', 'return']),
+  note: z.string().trim().max(200).default(''),
+});
+export type StockMoveInput = z.infer<typeof stockMoveSchema>;
+
+export const importPartsSchema = z.object({ parts: z.array(createPartSchema).min(1).max(500) });
+export type ImportPartsInput = z.infer<typeof importPartsSchema>;
+
+export const partListQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  low: z.enum(['1', 'true']).optional(),
+  archived: z.enum(['1', 'true']).optional(),
+});
+export type PartListQuery = z.infer<typeof partListQuerySchema>;
+
+/** A part used on a repair. Taken from stock now if available, otherwise recorded as "waiting" for it. */
+export const addTicketPartSchema = z.object({
+  partId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(100).default(1),
+});
+export type AddTicketPartInput = z.infer<typeof addTicketPartSchema>;
+
+// ---------- Public shop page & reviews ----------
+
+export const SITE_TEMPLATES = ['atelier', 'lumiere', 'vitrine'] as const;
+export type SiteTemplate = (typeof SITE_TEMPLATES)[number];
+export const SITE_ACCENTS = ['amber', 'blue', 'emerald', 'rose', 'violet'] as const;
+export type SiteAccent = (typeof SITE_ACCENTS)[number];
+/** Our own workshop photos, "none", or the shop's uploaded photo for that place. */
+export const SITE_IMAGE_CHOICES = ['lamp', 'bench', 'board', 'none', 'upload'] as const;
+export type SiteImageChoice = (typeof SITE_IMAGE_CHOICES)[number];
+
+export const shopProfileSchema = z.object({
+  /** Web address of the page: /s/<slug>. Lowercase letters, digits and dashes. */
+  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, '3-40 characters: a-z, 0-9 and -'),
+  address: z.string().trim().max(200).default(''),
+  hours: z.string().trim().max(300).default(''),
+  about: z.string().trim().max(500).default(''),
+  whatsapp: phoneE164.nullable().default(null),
+  mapsUrl: z.string().trim().url().max(500).refine((u) => /^https:\/\//.test(u), 'https only').nullable().default(null),
+  /** Indicative prices: "Écran iPhone 11" → 120 TND. */
+  prices: z.array(z.object({ label: z.string().trim().min(1).max(80), price: money })).max(30).default([]),
+  /** Show approved customer reviews on the page. */
+  reviews: z.boolean().default(true),
+  /** Look of the page: the owner picks the one that suits the shop. */
+  template: z.enum(SITE_TEMPLATES).default('atelier'),
+  /** Accent colour of buttons and highlights. */
+  accent: z.enum(SITE_ACCENTS).default('amber'),
+  /** Each image place on the page shows ONE picture: one of ours, none, or the single photo the shop uploaded for it. */
+  heroImage: z.enum(SITE_IMAGE_CHOICES).default('lamp'),
+  shopImage: z.enum(SITE_IMAGE_CHOICES).default('board'),
+});
+
+/** The image places of the shop's page; each holds at most one uploaded photo (replacing it overwrites it). */
+export const SITE_IMAGE_SLOTS = ['hero', 'shop'] as const;
+export type SiteImageSlot = (typeof SITE_IMAGE_SLOTS)[number];
+export type ShopProfile = z.infer<typeof shopProfileSchema>;
+
+/** The customer rates a finished repair from its tracking page (one review per repair, moderated by the shop). */
+export const publicReviewSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().trim().max(500).default(''),
+});
+export type PublicReviewInput = z.infer<typeof publicReviewSchema>;
+
+export const moderateReviewSchema = z.object({ status: z.enum(['approved', 'rejected']) });
+
+// ---------- AI assistant (optional module, each call logged, monthly cap per shop) ----------
+
+/** Draft an answer to a customer's message from the repair's real data; staff review it before sending. */
+export const aiReplySchema = z.object({ message: z.string().trim().min(1).max(1000) });
+export type AiReplyInput = z.infer<typeof aiReplySchema>;
+
 export const listQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   cursor: z.string().uuid().optional(),
@@ -239,7 +387,8 @@ export type ListQuery = z.infer<typeof listQuerySchema>;
 
 // ---------- Notifications ----------
 
-export const NOTIFICATION_EVENTS = ['ticket_received', 'awaiting_approval', 'awaiting_parts', 'ready'] as const;
+/** `pickup_reminder` is never sent on a status change: staff send it (WhatsApp link) when a ready device is not collected. */
+export const NOTIFICATION_EVENTS = ['ticket_received', 'awaiting_approval', 'awaiting_parts', 'ready', 'pickup_reminder'] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 export const NOTIFICATION_CHANNELS = ['whatsapp', 'sms'] as const;
 export const TEMPLATE_VARIABLES = ['customer_name', 'ticket_number', 'device', 'shop_name', 'estimate', 'tracking_url'] as const;

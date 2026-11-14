@@ -3,6 +3,7 @@ import { AppShell } from '@/components/app-shell';
 import { api, ApiError, type Me } from '@/lib/api';
 import { getDict, isLocale } from '@/lib/i18n';
 import { hasSession } from '@/lib/session';
+import { getModules } from '@/lib/shop';
 
 export default async function AppLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -19,9 +20,10 @@ export default async function AppLayout({ children, params }: { children: React.
   }
   // A new owner first confirms their email with the code we sent; the app stays locked until then.
   if (!me.user.emailVerified) redirect(`/${locale}/verify-email`);
+  const modules = await getModules();
 
   return (
-    <AppShell locale={locale} t={getDict(locale)} shopName={me.shop.name} userName={me.user.name} isOwner={me.user.role === 'owner'} canReports={me.user.role === 'owner' || me.user.role === 'manager'} subscription={me.subscription}>
+    <AppShell locale={locale} t={getDict(locale)} shopName={me.shop.name} userName={me.user.name} isOwner={me.user.role === 'owner'} canReports={me.user.role === 'owner' || me.user.role === 'manager'} subscription={me.subscription} showStock={modules.stock}>
       {children}
     </AppShell>
   );

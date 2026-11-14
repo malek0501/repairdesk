@@ -68,6 +68,22 @@ export interface AdminOverview {
   graceDays: number;
 }
 
+/** Product usage across all shops (aggregated counts, never customer data). */
+export interface AdminMetrics {
+  weeks: Array<{ week: string; shops: number; active_shops: number; tickets: number }>;
+  activated: number;
+  never_used: number;
+  median_hours_to_first: number | null;
+  tickets_30d: number;
+  with_promised_30d: number;
+  with_photos_30d: number;
+  whatsapp_opened_30d: number;
+  reminded_90d: number;
+  collected_after_reminder_90d: number;
+  cohort_3m: number;
+  cohort_3m_active: number;
+}
+
 export interface AdminInvite {
   id: string;
   note: string;

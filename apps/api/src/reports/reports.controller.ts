@@ -15,4 +15,11 @@ export class ReportsController {
   technicians(@CurrentUser() user: AuthUser, @Query(new ZodValidationPipe(performanceQuerySchema)) q: PerformanceQuery) {
     return this.reports.technicians(user, q);
   }
+
+  /** Margins (price minus parts cost): owner and manager only, never technicians. */
+  @RequirePermissions('reports:read')
+  @Get('margins')
+  margins(@CurrentUser() user: AuthUser, @Query(new ZodValidationPipe(performanceQuerySchema)) q: PerformanceQuery) {
+    return this.reports.margins(user, q);
+  }
 }

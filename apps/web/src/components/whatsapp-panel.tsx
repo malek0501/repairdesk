@@ -17,10 +17,13 @@ const SUGGESTED: Record<string, string> = {
  * Notify the customer from the SHOP'S OWN WhatsApp: each button is a plain link (wa.me) that opens WhatsApp with the text
  * already written. We do not send anything ourselves, so there is no account to connect and no risk for the shop's number.
  */
-export function WhatsappPanel({ ticketId, status, data, locale, t }: { ticketId: string; status: string; data: WhatsappLinks; locale: Locale; t: Dict }) {
+export function WhatsappPanel({ ticketId, status, data, locale, t, reminderDue = false }: { ticketId: string; status: string; data: WhatsappLinks; locale: Locale; t: Dict; reminderDue?: boolean }) {
   const w = t.wa;
   const blocked = !data.valid || data.optedOut;
-  const suggested = SUGGESTED[status];
+  // A ready device not collected after the shop's reminder delay: the reminder becomes the suggested message.
+  const suggested = status === 'ready' && reminderDue ? 'pickup_reminder' : SUGGESTED[status];
+  // The pick-up reminder only makes sense while the device is ready and waiting.
+  const links = data.links.filter((l) => l.event !== 'pickup_reminder' || status === 'ready');
 
   return (
     <div className="space-y-4">
@@ -36,7 +39,7 @@ export function WhatsappPanel({ ticketId, status, data, locale, t }: { ticketId:
         </p>
       )}
       <ul className="space-y-3">
-        {data.links.map((l) => {
+        {links.map((l) => {
           const primary = l.event === suggested;
           return (
             <li key={l.event} className="rounded-2xl p-3.5" style={{ background: primary ? 'var(--primary-soft)' : 'var(--surface-2)' }}>

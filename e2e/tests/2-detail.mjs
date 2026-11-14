@@ -169,6 +169,7 @@ const swipe = async (dx) => {
   await touch('touchStart', x0);
   for (let i = 1; i <= 8; i++) { await touch('touchMove', x0 + (dx * i) / 8); await m.waitForTimeout(16); }
   await touch('touchEnd', x0 + dx);
+  await cdp.detach(); // a left-open touch session makes Chrome drop the next taps
   await m.waitForTimeout(600);
 };
 await m.locator('ul img').first().tap();
@@ -180,7 +181,10 @@ await m.screenshot({ path: `${OUT}/24b-photo-viewer-mobile-ar.png` });
 await swipe(-160); await m.waitForSelector('[role=dialog] p:has-text("1 / 3")');
 check((await m.locator('[role=dialog]').count()) === 1, 'swiping does not close the viewer');
 await m.click('[role=dialog] button[aria-label="إغلاق الصورة"]'); await m.waitForSelector('[role=dialog]', { state: 'detached' });
-// every photo, including the tall one, stays inside the space between the top bar and the thumbnails
+// every photo, including the tall one, stays inside the space between the top bar and the thumbnails.
+// Reload first: the raw CDP touch events used for the swipes above can leave Chrome's touch emulation in a state where
+// the next synthetic taps are dropped (real fingers are not affected: open / close / open again works without them).
+await m.reload(); await m.waitForSelector('ul img');
 for (let i = 0; i < 3; i++) {
   await m.locator('ul img').nth(i).tap(); await m.waitForSelector('[role=dialog] img'); await m.waitForTimeout(700);
   const fit = await m.evaluate(() => {

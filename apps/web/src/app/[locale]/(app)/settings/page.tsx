@@ -1,15 +1,19 @@
-import { Bell, Lock, MessageSquareText, Store, UserCog, Users } from 'lucide-react';
+import { Bell, Blocks, Globe, Lock, MessageSquareText, ShieldCheck, Star, Store, UserCog, Users } from 'lucide-react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { headers } from 'next/headers';
+import { notFound, unstable_rethrow } from 'next/navigation';
 import { ChangePasswordForm } from '@/components/change-password-form';
 import { AssignmentSettingsForm } from '@/components/assignment-settings-form';
 import { NotificationSettingsForm } from '@/components/notification-settings-form';
 import { PageHeader } from '@/components/page-header';
+import { RepairSettingsForm } from '@/components/repair-settings-form';
+import { BoardSettingsForm, ModulesForm, ProfileForm, ReviewsList } from '@/components/shop-settings-forms';
 import { ShopPhoneForm } from '@/components/shop-phone-form';
 import { StaffForm } from '@/components/staff-form';
 import { StaffRow } from '@/components/staff-row';
 import { TemplateEditor } from '@/components/template-editor';
-import { api, type Me, type NotifSettings, type StaffMember, type TemplateItem } from '@/lib/api';
+import { api, type AiStatus, type Me, type NotifSettings, type ReviewItem, type ShopProfile, type StaffMember, type TemplateItem } from '@/lib/api';
+import { getModules, getRepairSettings } from '@/lib/shop';
 import { countryByCode, formatMoney, formatPhone } from '@/lib/countries';
 import { fill, getDict, isLocale } from '@/lib/i18n';
 
@@ -40,12 +44,32 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   const isOwner = me.user.role === 'owner';
   const canMessages = isOwner || me.user.role === 'manager'; // mirrors the API's notifications:manage permission
 
-  const [settings, templates, staff, assignment] = await Promise.all([
+  const [settings, templates, staff, assignment, repairs, modules] = await Promise.all([
     canMessages ? api<NotifSettings>('/notifications/settings') : null,
     canMessages ? api<TemplateItem[]>('/notifications/templates') : null,
     isOwner ? api<StaffMember[]>('/users') : null,
     isOwner ? api<{ autoCreator: boolean }>('/tickets/assignment-settings') : null,
+    isOwner ? getRepairSettings() : null,
+    getModules(),
   ]);
+  // Optional blocks: a failure (older API) hides the block, never the page.
+  const maybe = async <T,>(on: boolean, path: string): Promise<T | null> => {
+    if (!on) return null;
+    try {
+      return await api<T>(path);
+    } catch (err) {
+      unstable_rethrow(err);
+      return null;
+    }
+  };
+  const [aiStatus, profile, reviews] = await Promise.all([
+    maybe<AiStatus>(isOwner, '/ai/status'),
+    maybe<ShopProfile>(isOwner && modules.publicPage, '/shop/profile'),
+    maybe<ReviewItem[]>(canMessages && modules.publicPage, '/shop/reviews'),
+  ]);
+  // The page address shown to the owner: the host the app is being used from.
+  const h = await headers();
+  const origin = `${h.get('x-forwarded-proto') ?? 'https'}://${h.get('x-forwarded-host') ?? h.get('host') ?? ''}`;
 
   const country = countryByCode(me.shop.country);
   const dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: me.shop.timezone });
@@ -107,6 +131,33 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
               </div>
             ))}
           </div>
+        </Section>
+      )}
+
+      {isOwner && (
+        <Section title={t.modules.title} intro={t.modules.intro} Icon={Blocks}>
+          <ModulesForm modules={modules} aiReady={aiStatus?.serverReady ?? false} locale={locale} t={t} />
+        </Section>
+      )}
+
+      {repairs && (
+        <Section title={s.repairs.title} intro={s.repairs.intro} Icon={ShieldCheck}>
+          <RepairSettingsForm settings={repairs} locale={locale} t={t} />
+          <div className="mt-6 border-t pt-6" style={{ borderColor: 'var(--border)' }}>
+            <BoardSettingsForm settings={repairs} locale={locale} t={t} />
+          </div>
+        </Section>
+      )}
+
+      {profile && (
+        <Section title={t.profile.title} intro={t.profile.intro} Icon={Globe}>
+          <ProfileForm profile={profile} currency={me.shop.currency} origin={origin} locale={locale} t={t} />
+        </Section>
+      )}
+
+      {reviews && (
+        <Section title={t.reviews.title} intro={t.reviews.intro} Icon={Star}>
+          <ReviewsList reviews={reviews} locale={locale} t={t} />
         </Section>
       )}
 

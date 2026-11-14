@@ -35,6 +35,10 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   MAIL_FROM: z.string().default('RepairDesk <no-reply@localhost>'),
+  // Optional AI assistant (module "ai"): off for every shop while no key is set. Each shop is capped per calendar month.
+  ANTHROPIC_API_KEY: z.string().optional(),
+  AI_MODEL: z.string().default('claude-opus-5-5'),
+  AI_MONTHLY_LIMIT: z.coerce.number().int().min(0).max(100000).default(200),
   STORAGE_LOCAL_DIR: z.string().default('./storage-data'),
   // Base URL of the customer-facing web app; receipt QR codes point to <PUBLIC_WEB_URL>/t/<token>.
   PUBLIC_WEB_URL: z.string().url().default('http://localhost:3000'),
