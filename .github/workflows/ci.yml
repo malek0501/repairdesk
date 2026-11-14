@@ -110,7 +110,7 @@ jobs:
 
       # Builds api + web through the compose file, caching layers between runs.
       - name: Build images
-        uses: docker/bake-action@v6
+        uses: docker/bake-action@v7
         with:
           files: docker-compose.yml
           load: true
