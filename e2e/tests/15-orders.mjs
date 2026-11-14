@@ -1,4 +1,4 @@
-// Online orders end to end: the owner puts a part online (price, photo), a customer orders it from the shop's page
+// Online orders end to end: the owner puts an article online (price, photo, two colours with their own stock), a customer orders it from the shop's page
 // (cart, checkout, tracking page, in the shop's chosen style), the shop accepts (stock taken), ships and marks delivered.
 // Needs OPEN registration (it registers its own shop).
 import { chromium } from 'playwright';
@@ -47,10 +47,22 @@ await p.click('button:has-text("Ajouter une pièce")');
 await p.fill('#new-name', 'Coque iPhone 15');
 await p.fill('#new-costPrice', '8');
 await p.fill('#new-sellPrice', '25');
-await p.fill('#new-stock', '3');
+await p.fill('#new-stock', '0');
 await p.click('form:has(#new-name) button[type=submit]');
 const row = p.locator('li:has-text("Coque iPhone 15")');
 await row.waitFor();
+// two colours, each with its own stock: Noir 2, Bleu 1
+for (const [color, qty] of [['Noir', '2'], ['Bleu', '1']]) {
+  await row.locator('button:has-text("Ajouter une couleur")').first().click();
+  await row.locator(`form button[aria-label="${color}"]`).click();
+  check((await row.locator('form input[name=label]').inputValue()) === color, `the swatch fills the colour name (${color})`);
+  await row.locator('form input[name=stock]').fill(qty);
+  await row.locator('form button[type=submit]').click();
+  await row.locator(`li:has-text("${color}")`).waitFor();
+}
+check((await row.locator('p.font-display.text-2xl').innerText()).trim() === '3', 'the article shows the total of its colours');
+check(await row.locator('text=2 couleur(s)').count() === 1, 'the article says it has 2 colours');
+log('2a. two colours with their own stock OK');
 await row.locator('button:has-text("Vente en ligne")').click();
 await row.locator('textarea').fill('Coque silicone, plusieurs couleurs.');
 await row.locator('input[role=switch]').check();
@@ -70,9 +82,14 @@ check(await buyer.locator('text=Coque silicone, plusieurs couleurs.').count() > 
 const img = await product.locator('img').getAttribute('src');
 check(img?.includes(`/fr/s/${slug}/p/`), 'the product photo is shown');
 check((await buyer.request.get(`${BASE}${img}`)).status() === 200, 'the product photo is served');
+const addBtn = product.locator('button:has-text("Choisissez une couleur")');
+check(await addBtn.isDisabled(), 'the article cannot be added before a colour is chosen');
+await product.locator('button[aria-label="Bleu"]').click();
+await product.locator('text=Couleur : Bleu').waitFor();
 await product.locator('button:has-text("Ajouter")').click();
 await buyer.click('a:has-text("Commander · 1")');
 await buyer.waitForURL(/\/commande$/);
+await buyer.waitForSelector('text=Couleur : Bleu');
 await buyer.fill('#co-name', 'Karim Trabelsi');
 await buyer.fill('#co-phone', '20 333 444');
 await buyer.selectOption('#co-region', 'Tunis');
@@ -84,9 +101,10 @@ await buyer.waitForURL(/\/fr\/o\/[^/?]+\?new=1/);
 await buyer.waitForSelector('text=Commande n°');
 check(/32[.,]000/.test(await buyer.locator('body').innerText()), 'total = 25 + 7 delivery');
 check((await buyer.locator('body').innerText()).includes('Boutique Commandes'), 'the tracking page is in the shop frame');
+check((await buyer.locator('body').innerText()).includes('Coque iPhone 15 — Bleu'), 'the tracking page names the colour');
 const trackUrl = buyer.url().replace('?new=1', '');
 await buyer.screenshot({ path: `${OUT}/151-tracking-new.png`, fullPage: true });
-log('3. customer: cart, checkout, tracking page OK');
+log('3. customer: colour chosen, cart, checkout, tracking page OK');
 
 // 4. the shop: badge, list, accept (stock taken), ship with a carrier, delivered
 await p.goto(`${BASE}/fr/board`);
@@ -96,6 +114,7 @@ await p.click('a:has-text("Karim Trabelsi")');
 await p.waitForURL(/\/fr\/orders\/[0-9a-f-]{36}$/);
 const orderPath = new URL(p.url()).pathname;
 await p.waitForSelector('text=12 rue de la Plage');
+await p.waitForSelector('li:has-text("Coque iPhone 15") b:has-text("Bleu")');
 await p.click('button:has-text("Accepter")');
 await p.waitForSelector('button:has-text("Marquer expédiée")');
 await p.click('button:has-text("Marquer expédiée")');
@@ -110,14 +129,17 @@ await buyer.waitForSelector('text=Fast Delivery');
 await p.click('button:has-text("Livrée")');
 await p.waitForSelector('text=Merci');
 await p.goto(`${BASE}/fr/stock`);
-check((await p.locator('li:has-text("Coque iPhone 15") p.font-display.text-2xl').innerText()).trim() === '2', 'stock decreased to 2');
+const art = p.locator('li:has-text("Coque iPhone 15")').first();
+check((await art.locator('p.font-display.text-2xl').innerText()).trim() === '2', 'total stock decreased to 2');
+check((await art.locator('li:has-text("Bleu") span.font-display').innerText()).trim() === '0', 'the blue one was taken');
+check((await art.locator('li:has-text("Noir") span.font-display').innerText()).trim() === '2', 'the black ones are untouched');
 log('4. accept -> ship (Fast Delivery) -> delivered, stock taken OK');
 
 // 5. phone, Arabic: checkout, tracking, orders list and detail, nothing overflows
 const phone = await browser.newContext({ viewport: { width: 360, height: 780 }, locale: 'ar-TN', storageState: await ctx.storageState() });
 const m = await phone.newPage();
 watch(m);
-for (const [path, name] of [[`/ar/s/${slug}`, 'page-ar'], [new URL(trackUrl).pathname.replace('/fr/', '/ar/'), 'tracking-ar'], ['/ar/orders?tab=all', 'orders-ar'], [orderPath.replace('/fr/', '/ar/'), 'order-ar']]) {
+for (const [path, name] of [[`/ar/s/${slug}`, 'page-ar'], [new URL(trackUrl).pathname.replace('/fr/', '/ar/'), 'tracking-ar'], ['/ar/orders?tab=all', 'orders-ar'], [orderPath.replace('/fr/', '/ar/'), 'order-ar'], ['/ar/stock', 'stock-ar']]) {
   await m.goto(`${BASE}${path}`);
   await m.waitForTimeout(700);
   const wide = await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 ? '' :

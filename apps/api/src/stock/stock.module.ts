@@ -1,11 +1,13 @@
 import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post, Query } from '@nestjs/common';
 import {
+  addColorSchema,
   addTicketPartSchema,
   createPartSchema,
   importPartsSchema,
   partListQuerySchema,
   stockMoveSchema,
   updatePartSchema,
+  type AddColorInput,
   type AddTicketPartInput,
   type CreatePartInput,
   type ImportPartsInput,
@@ -59,6 +61,13 @@ export class PartsController {
   @Patch(':id')
   update(@CurrentUser() user: AuthUser, @Param('id', new ParseUuidPipe()) id: string, @Body(new ZodValidationPipe(updatePartSchema)) body: UpdatePartInput) {
     return this.stock.update(user, id, body);
+  }
+
+  /** A colour of an article, with its own stock. */
+  @RequirePermissions('stock:manage')
+  @Post(':id/colors')
+  addColor(@CurrentUser() user: AuthUser, @Param('id', new ParseUuidPipe()) id: string, @Body(new ZodValidationPipe(addColorSchema)) body: AddColorInput) {
+    return this.stock.addColor(user, id, body);
   }
 
   @RequirePermissions('stock:manage')

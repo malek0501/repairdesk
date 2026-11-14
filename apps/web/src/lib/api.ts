@@ -163,7 +163,7 @@ export interface OrderDetail extends Omit<OrderRow, 'items'> {
   subtotal: number;
   delivery_fee: number;
   public_token: string;
-  items: Array<{ id: string; part_id: string; name: string; unit_price: number; quantity: number; stock: number }>;
+  items: Array<{ id: string; part_id: string; name: string; variant_label: string | null; unit_price: number; quantity: number; stock: number }>;
   events: Array<{ id: string; type: string; from_status: string | null; to_status: string | null; note: string | null; created_at: string; actor_name: string | null }>;
   /** The same phone number's other orders in this shop. */
   history: { delivered: number; returned: number; rejected: number; total: number };
@@ -188,6 +188,18 @@ export interface PublicProduct {
   inStock: boolean;
   /** Upload time of its photo (null = no photo). */
   photo: number | null;
+  /** Its colours, each with its own stock (empty = no colour to choose). */
+  colors: PublicColor[];
+}
+
+export interface PublicColor {
+  id: string;
+  label: string;
+  /** "#1e88e5", the swatch. */
+  color: string | null;
+  price: number;
+  inStock: boolean;
+  photo: number | null;
 }
 
 /** What a buyer sees from their order link. */
@@ -209,7 +221,7 @@ export interface PublicOrder {
   whatsapp: string | null;
   template: ShopProfile['template'];
   accent: ShopProfile['accent'];
-  items: Array<{ name: string; unitPrice: number; quantity: number }>;
+  items: Array<{ name: string; variant: string | null; unitPrice: number; quantity: number }>;
 }
 
 export interface Part {
@@ -233,6 +245,12 @@ export interface Part {
   description: string;
   /** Upload time of its photo (null = no photo). */
   photo_version: number | null;
+  /** A colour of an article: the article's id, the colour's name and swatch. */
+  variant_of: string | null;
+  variant_label: string | null;
+  variant_color: string | null;
+  /** An article whose stock is kept per colour. */
+  has_variants: boolean;
 }
 
 export interface PartMove {

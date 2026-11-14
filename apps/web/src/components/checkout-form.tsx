@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import { placeOrderAction, type OrderActionState } from '@/app/actions/orders';
 import type { PublicProduct } from '@/lib/api';
-import { onCartChange, readCart, writeCart, type Cart } from '@/lib/cart';
+import { onCartChange, readCart, sellables, writeCart, type Cart } from '@/lib/cart';
 import { formatMoney } from '@/lib/countries';
 import { fill, type Dict, type Locale } from '@/lib/i18n';
 import { SubmitButton } from './submit-button';
@@ -35,7 +35,7 @@ export function CheckoutForm({ slug, locale, products, currency, deliveryFee, fr
     return onCartChange(slug, () => setCart(readCart(slug)));
   }, [slug]);
 
-  const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const byId = useMemo(() => sellables(products), [products]);
   const lines = Object.entries(cart).flatMap(([id, quantity]) => (byId.has(id) ? [{ product: byId.get(id)!, quantity }] : []));
   const subtotal = lines.reduce((n, l) => n + l.product.price * l.quantity, 0);
   const fee = freeFrom !== null && subtotal >= freeFrom ? 0 : deliveryFee;
@@ -77,6 +77,12 @@ export function CheckoutForm({ slug, locale, products, currency, deliveryFee, fr
             <li key={p.id} className="flex flex-wrap items-center gap-3">
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold [overflow-wrap:anywhere]">{p.name}</span>
+                {p.color && (
+                  <span className={`flex items-center gap-1.5 text-sm ${muted}`}>
+                    <span aria-hidden className="size-3.5 rounded-full ring-1 ring-current/25" style={{ background: p.swatch ?? 'transparent' }} />
+                    {t.color} : {p.color}
+                  </span>
+                )}
                 <span className={`block text-sm tabular-nums ${muted}`}>{money(p.price)}</span>
               </span>
               <span className="flex items-center gap-1" role="group" aria-label={`${t.qty}: ${p.name}`}>

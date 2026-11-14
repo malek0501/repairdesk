@@ -281,6 +281,9 @@ export type PriceHintQuery = z.infer<typeof priceHintQuerySchema>;
 const phoneE164 = z.string().trim().regex(/^\+[1-9][0-9]{6,14}$/, 'Use the international format, e.g. +21612345678');
 export const PART_QUALITIES = ['original', 'compatible'] as const;
 
+/** "#1e88e5": the swatch shown for a colour. */
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Colour');
+
 export const createPartSchema = z.object({
   name: z.string().trim().min(1).max(120),
   /** Free text: "iPhone 11, iPhone 11 Pro". */
@@ -314,9 +317,24 @@ export const updatePartSchema = z
     supplierPhone: phoneE164.nullable(),
     minStock: z.number().int().min(0).max(100000),
     archived: z.boolean(),
+    /** Only for a colour of an article. */
+    variantLabel: z.string().trim().min(1).max(40),
+    variantColor: hexColor,
   })
   .partial();
 export type UpdatePartInput = z.infer<typeof updatePartSchema>;
+
+/**
+ * A colour of an article (stock kept per colour). It copies the article's details; its selling price is the
+ * article's unless one is given here.
+ */
+export const addColorSchema = z.object({
+  label: z.string().trim().min(1).max(40),
+  color: hexColor,
+  stock: z.number().int().min(0).max(100000).default(0),
+  sellPrice: money.nullable().default(null),
+});
+export type AddColorInput = z.infer<typeof addColorSchema>;
 
 /** Stock received from a supplier (+), counted again (±) or returned to the supplier (−). */
 export const stockMoveSchema = z.object({

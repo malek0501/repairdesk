@@ -44,7 +44,10 @@ describe('online orders', () => {
     const before = MailService.outbox.length;
     const placed = (await order(slug, { items: [{ productId: product.id, quantity: 1 }], price: 1 }).expect(201)).body;
     expect(placed).toMatchObject({ number: 1, total: 127000 }); // 120 + 7 delivery; a "price" sent by the browser is ignored
-    const mail = MailService.outbox.slice(before).find((m) => m.kind === 'new_order');
+    // The owner's email is sent in the background: wait for it (up to 3 s) instead of racing it.
+    const findMail = () => MailService.outbox.slice(before).find((m) => m.kind === 'new_order');
+    for (let i = 0; i < 30 && !findMail(); i++) await new Promise((r) => setTimeout(r, 100));
+    const mail = findMail();
     expect(mail?.subject).toContain('1');
 
     const pub = (await http().get(`/api/v1/public/orders/${placed.token}`).expect(200)).body;
@@ -147,5 +150,51 @@ describe('online orders', () => {
     await http().get('/api/v1/orders').set(shop.auth).expect(403);
     // …but the buyer's own link still works
     await http().get(`/api/v1/public/orders/${placed.token}`).expect(200);
+  });
+
+  it('keeps a stock per colour: the buyer must pick a colour, accepting takes the stock of that colour only', async () => {
+    const { shop, slug, product } = await seller('Boutique Couleurs');
+    const color = (body: Record<string, unknown>) => http().post(`/api/v1/parts/${product.id}/colors`).set(shop.auth).send(body);
+    // the article still has 3 of its own: they must be counted down first
+    expect((await color({ label: 'Noir', color: '#111111', stock: 2 }).expect(409)).body.code).toBe('article_stock');
+    await http().post(`/api/v1/parts/${product.id}/moves`).set(shop.auth).send({ delta: -3, reason: 'adjust' }).expect(201);
+    const noir = (await color({ label: 'Noir', color: '#111111', stock: 2 }).expect(201)).body;
+    const bleu = (await color({ label: 'Bleu', color: '#1E88E5', stock: 0, sellPrice: 130000 }).expect(201)).body;
+    expect(noir).toMatchObject({ variant_of: product.id, variant_label: 'Noir', name: 'Coque iPhone 13', stock: 2, cost_price: 20000 });
+    expect((await color({ label: 'noir', color: '#000000' }).expect(409)).body.code).toBe('duplicate');
+    await http().post(`/api/v1/parts/${noir.id}/colors`).set(shop.auth).send({ label: 'X', color: '#000000' }).expect(400); // a colour has no colours
+    // no stock move on the article itself any more; the article is not "low", its colours are
+    expect((await http().post(`/api/v1/parts/${product.id}/moves`).set(shop.auth).send({ delta: 1, reason: 'purchase' }).expect(400)).body.code).toBe('has_colors');
+    const parts = (await http().get('/api/v1/parts').set(shop.auth).expect(200)).body;
+    expect(parts.find((p: { id: string }) => p.id === product.id)).toMatchObject({ has_variants: true, low: false });
+    expect(parts.find((p: { id: string }) => p.id === bleu.id)).toMatchObject({ low: true });
+
+    // the page shows the article once, with its colours (price and stock of each)
+    const page = (await http().get(`/api/v1/public/shops/${slug}`).expect(200)).body;
+    expect(page.products).toHaveLength(1);
+    expect(page.products[0]).toMatchObject({ id: product.id, inStock: true });
+    expect(page.products[0].colors).toEqual([
+      expect.objectContaining({ id: bleu.id, label: 'Bleu', color: '#1e88e5', price: 130000, inStock: false }),
+      expect.objectContaining({ id: noir.id, label: 'Noir', color: '#111111', price: 120000, inStock: true }),
+    ]);
+
+    // the article itself cannot be ordered any more, nor a colour out of stock
+    await order(slug, { items: [{ productId: product.id, quantity: 1 }] }).expect(409);
+    await order(slug, { items: [{ productId: bleu.id, quantity: 1 }] }).expect(409);
+    const placed = (await order(slug, { items: [{ productId: noir.id, quantity: 2 }] }).expect(201)).body;
+    expect(placed.total).toBe(240000); // 2 × 120, free delivery from 200
+    expect((await http().get(`/api/v1/public/orders/${placed.token}`).expect(200)).body.items).toEqual([{ name: 'Coque iPhone 13', variant: 'Noir', unitPrice: 120000, quantity: 2 }]);
+
+    const id = (await http().get('/api/v1/orders').set(shop.auth).expect(200)).body.items[0].id;
+    expect((await http().get(`/api/v1/orders/${id}`).set(shop.auth).expect(200)).body.items[0]).toMatchObject({ variant_label: 'Noir', stock: 2 });
+    await move(shop, id, { status: 'accepted' }).expect(200);
+    expect(await stockOf(shop, noir.id)).toBe(0);
+    expect(await stockOf(shop, bleu.id)).toBe(0);
+
+    // renaming the article renames its colours; a colour keeps its own name and swatch
+    await http().patch(`/api/v1/parts/${product.id}`).set(shop.auth).send({ name: 'Coque iPhone 13 silicone' }).expect(200);
+    await http().patch(`/api/v1/parts/${bleu.id}`).set(shop.auth).send({ variantLabel: 'Bleu nuit', variantColor: '#0D47A1' }).expect(200);
+    expect((await http().get(`/api/v1/parts/${bleu.id}`).set(shop.auth).expect(200)).body).toMatchObject({ name: 'Coque iPhone 13 silicone', variant_label: 'Bleu nuit', variant_color: '#0d47a1' });
+    await http().patch(`/api/v1/parts/${product.id}`).set(shop.auth).send({ variantLabel: 'Rouge' }).expect(400);
   });
 });

@@ -89,7 +89,7 @@ export default async function OrderPage({ params }: { params: Promise<{ locale: 
               {order.items.map((i) => (
                 <li key={i.id} className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="min-w-0">
-                    <b>{i.quantity} ×</b> {i.name}
+                    <b>{i.quantity} ×</b> {i.name}{i.variant_label && <> — <b>{i.variant_label}</b></>}
                     {order.status === 'new' && <span className={`ms-2 text-xs font-semibold ${i.stock < i.quantity ? 'text-[var(--danger)]' : 'text-muted'}`}>{fill(o.stockLeft, { n: i.stock })}</span>}
                   </span>
                   <span className="tabular-nums">{money(i.unit_price * i.quantity)}</span>

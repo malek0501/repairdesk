@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   roleHasPermission,
+  type AddColorInput,
   type AddTicketPartInput,
   type CreatePartInput,
   type ImportPartsInput,
@@ -17,6 +18,8 @@ import { DatabaseService } from '../database/database.service';
 
 const PART_COLUMNS = `p.id, p.name, p.compatible, p.quality, p.cost_price, p.sell_price, p.supplier, p.supplier_phone,
   p.min_stock, p.stock, p.archived, p.created_at, p.updated_at, p.online, p.description, p.photo_version,
+  p.variant_of, p.variant_label, p.variant_color,
+  EXISTS (SELECT 1 FROM parts v WHERE v.variant_of = p.id AND NOT v.archived) AS has_variants,
   (SELECT coalesce(sum(tp.quantity), 0)::int FROM ticket_parts tp WHERE tp.part_id = p.id AND tp.status = 'waiting') AS waiting`;
 
 /**
@@ -43,7 +46,8 @@ export class StockService {
       cost_price: costs ? Number(r.cost_price) : null,
       sell_price: r.sell_price === null ? null : Number(r.sell_price),
       supplier_phone: costs ? r.supplier_phone : null,
-      low: r.stock <= r.min_stock,
+      // An article with colours has no stock of its own: its colours carry the alerts.
+      low: !r.has_variants && r.stock <= r.min_stock,
     };
   }
 
@@ -61,9 +65,9 @@ export class StockService {
       const where: string[] = [q.archived ? 'TRUE' : 'NOT p.archived'];
       if (q.q) {
         params.push(`%${q.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
-        where.push(`(p.name ILIKE $${params.length} OR p.compatible ILIKE $${params.length} OR p.supplier ILIKE $${params.length})`);
+        where.push(`(p.name ILIKE $${params.length} OR p.compatible ILIKE $${params.length} OR p.supplier ILIKE $${params.length} OR p.variant_label ILIKE $${params.length})`);
       }
-      if (q.low) where.push('p.stock <= p.min_stock');
+      if (q.low) where.push('p.stock <= p.min_stock AND NOT EXISTS (SELECT 1 FROM parts v WHERE v.variant_of = p.id AND NOT v.archived)');
       const { rows } = await c.query(`SELECT ${PART_COLUMNS} FROM parts p WHERE ${where.join(' AND ')} ORDER BY (p.stock <= p.min_stock) DESC, p.name LIMIT 500`, params);
       return rows.map((r) => this.shape(user, r));
     });
@@ -100,6 +104,41 @@ export class StockService {
     });
   }
 
+  /**
+   * Adds a colour to an article. The colour copies the article's details and gets its own stock. An article that still
+   * has stock of its own must first be counted down to 0 (the stock is then entered colour by colour).
+   */
+  async addColor(user: AuthUser, articleId: string, input: AddColorInput) {
+    const id = await this.db.withTenant(user.shopId, async (c) => {
+      await assertModule(c, user.shopId, 'stock');
+      const a = (await c.query('SELECT p.*, EXISTS (SELECT 1 FROM parts v WHERE v.variant_of = p.id AND NOT v.archived) AS has_variants FROM parts p WHERE p.id = $1 AND NOT p.archived FOR UPDATE', [articleId])).rows[0];
+      if (!a) throw new NotFoundException('Part not found');
+      if (a.variant_of) throw new BadRequestException({ message: 'A colour cannot have colours', code: 'is_color' });
+      if (!a.has_variants && a.stock > 0) throw new ConflictException({ message: 'Count the article down to 0 first', code: 'article_stock' });
+      const waiting = (await c.query("SELECT 1 FROM ticket_parts WHERE part_id = $1 AND status = 'waiting' LIMIT 1", [articleId])).rowCount;
+      if (waiting) throw new ConflictException({ message: 'Repairs are waiting for this article', code: 'article_waiting' });
+      const id = uuidv7();
+      try {
+        await c.query('SAVEPOINT color');
+        await c.query(
+          `INSERT INTO parts (id, shop_id, name, compatible, quality, cost_price, sell_price, supplier, supplier_phone, min_stock, stock, variant_of, variant_label, variant_color)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+          [id, user.shopId, a.name, a.compatible, a.quality, a.cost_price, input.sellPrice, a.supplier, a.supplier_phone, a.min_stock, input.stock, articleId, input.label, input.color.toLowerCase()],
+        );
+      } catch (err) {
+        if ((err as { code?: string }).code === '23505') {
+          await c.query('ROLLBACK TO SAVEPOINT color');
+          throw new ConflictException({ message: 'This colour already exists', code: 'duplicate' });
+        }
+        throw err;
+      }
+      if (input.stock > 0) await this.move(c, user, id, input.stock, 'initial');
+      await this.audit.record(c, { shopId: user.shopId, actorId: user.userId, action: 'part.color_added', entity: 'part', entityId: id, meta: { article: articleId, label: input.label, stock: input.stock } });
+      return id;
+    });
+    return this.get(user, id);
+  }
+
   async get(user: AuthUser, id: string) {
     return this.db.withTenant(user.shopId, async (c) => {
       const { rows } = await c.query(`SELECT ${PART_COLUMNS} FROM parts p WHERE p.id = $1`, [id]);
@@ -115,6 +154,14 @@ export class StockService {
     } as const;
     const sets: string[] = [];
     const params: unknown[] = [];
+    if (input.variantLabel !== undefined) {
+      params.push(input.variantLabel);
+      sets.push(`variant_label = $${params.length}`);
+    }
+    if (input.variantColor !== undefined) {
+      params.push(input.variantColor.toLowerCase());
+      sets.push(`variant_color = $${params.length}`);
+    }
     for (const [key, col] of Object.entries(map)) {
       const v = input[key as keyof UpdatePartInput];
       if (v === undefined) continue;
@@ -125,8 +172,28 @@ export class StockService {
       params.push(id);
       await this.db.withTenant(user.shopId, async (c) => {
         await assertModule(c, user.shopId, 'stock');
-        const res = await c.query(`UPDATE parts SET ${sets.join(', ')}, updated_at = now() WHERE id = $${params.length}`, params);
-        if (!res.rowCount) throw new NotFoundException('Part not found');
+        const kind = (await c.query('SELECT variant_of FROM parts WHERE id = $1', [id])).rows[0];
+        if (!kind) throw new NotFoundException('Part not found');
+        if (!kind.variant_of && (input.variantLabel !== undefined || input.variantColor !== undefined)) throw new BadRequestException('Only a colour has a colour name');
+        try {
+          await c.query('SAVEPOINT part_update');
+          await c.query(`UPDATE parts SET ${sets.join(', ')}, updated_at = now() WHERE id = $${params.length}`, params);
+        } catch (err) {
+          if ((err as { code?: string }).code === '23505') {
+            await c.query('ROLLBACK TO SAVEPOINT part_update');
+            throw new ConflictException({ message: 'This colour already exists', code: 'duplicate' });
+          }
+          throw err;
+        }
+        if (!kind.variant_of) {
+          // The shared details of an article are the same for all its colours (each colour keeps its own price and alert level).
+          await c.query(
+            `UPDATE parts v SET name = a.name, compatible = a.compatible, quality = a.quality, cost_price = a.cost_price,
+                    supplier = a.supplier, supplier_phone = a.supplier_phone, archived = v.archived OR a.archived, updated_at = now()
+             FROM parts a WHERE a.id = $1 AND v.variant_of = a.id`,
+            [id],
+          );
+        }
         await this.audit.record(c, { shopId: user.shopId, actorId: user.userId, action: 'part.updated', entity: 'part', entityId: id, meta: { fields: Object.keys(input) } });
       });
     }
@@ -137,6 +204,7 @@ export class StockService {
   async addMove(user: AuthUser, id: string, m: StockMoveInput) {
     await this.db.withTenant(user.shopId, async (c) => {
       await assertModule(c, user.shopId, 'stock');
+      await this.refuseArticleWithColors(c, id);
       const res = await c.query('UPDATE parts SET stock = stock + $2, updated_at = now() WHERE id = $1 AND stock + $2 >= 0 RETURNING stock', [id, m.delta]);
       if (!res.rowCount) {
         const exists = await c.query('SELECT 1 FROM parts WHERE id = $1', [id]);
@@ -147,6 +215,12 @@ export class StockService {
       await this.audit.record(c, { shopId: user.shopId, actorId: user.userId, action: 'part.stock_moved', entity: 'part', entityId: id, meta: { delta: m.delta, reason: m.reason } });
     });
     return this.get(user, id);
+  }
+
+  /** The stock of an article with colours lives in its colours: no stock move on the article itself. */
+  private async refuseArticleWithColors(c: PoolClient, id: string) {
+    const r = await c.query('SELECT 1 FROM parts v WHERE v.variant_of = $1 AND NOT v.archived LIMIT 1', [id]);
+    if (r.rowCount) throw new BadRequestException({ message: 'Choose a colour of this article', code: 'has_colors' });
   }
 
   async moves(user: AuthUser, id: string) {
@@ -170,7 +244,7 @@ export class StockService {
       await assertModule(c, user.shopId, 'stock');
       const { rows } = await c.query(
         `SELECT * FROM (SELECT ${PART_COLUMNS} FROM parts p WHERE NOT p.archived) x
-         WHERE x.stock <= x.min_stock OR x.waiting > 0 ORDER BY x.supplier, x.name`,
+         WHERE (x.stock <= x.min_stock AND NOT x.has_variants) OR x.waiting > 0 ORDER BY x.supplier, x.name, x.variant_label`,
       );
       const groups = new Map<string, { supplier: string; supplierPhone: string | null; items: Array<Record<string, unknown>> }>();
       for (const r of rows) {
@@ -178,7 +252,7 @@ export class StockService {
         if (!groups.has(key)) groups.set(key, { supplier: r.supplier, supplierPhone: r.supplier_phone, items: [] });
         const target = Math.max(1, r.min_stock * 2);
         const toOrder = Math.max(0, target - r.stock) + r.waiting;
-        groups.get(key)!.items.push({ id: r.id, name: r.name, quality: r.quality, stock: r.stock, minStock: r.min_stock, waiting: r.waiting, toOrder: Math.max(1, toOrder) });
+        groups.get(key)!.items.push({ id: r.id, name: r.variant_label ? `${r.name} — ${r.variant_label}` : r.name, quality: r.quality, stock: r.stock, minStock: r.min_stock, waiting: r.waiting, toOrder: Math.max(1, toOrder) });
       }
       return [...groups.values()];
     });
@@ -189,7 +263,7 @@ export class StockService {
   async ticketParts(user: AuthUser, ticketId: string) {
     return this.db.withTenant(user.shopId, async (c) => {
       const { rows } = await c.query(
-        `SELECT tp.id, tp.part_id, tp.quantity, tp.status, tp.unit_cost, tp.created_at, tp.used_at, p.name, p.quality, p.stock
+        `SELECT tp.id, tp.part_id, tp.quantity, tp.status, tp.unit_cost, tp.created_at, tp.used_at, CASE WHEN p.variant_label IS NULL THEN p.name ELSE p.name || ' — ' || p.variant_label END AS name, p.quality, p.stock
          FROM ticket_parts tp JOIN parts p ON p.id = tp.part_id WHERE tp.ticket_id = $1 ORDER BY tp.created_at`,
         [ticketId],
       );
@@ -213,8 +287,9 @@ export class StockService {
     await this.db.withTenant(user.shopId, async (c) => {
       await assertModule(c, user.shopId, 'stock');
       await this.ticketOpen(c, ticketId);
-      const part = (await c.query('SELECT name, cost_price FROM parts WHERE id = $1 AND NOT archived', [input.partId])).rows[0];
+      const part = (await c.query("SELECT CASE WHEN variant_label IS NULL THEN name ELSE name || ' — ' || variant_label END AS name, cost_price FROM parts WHERE id = $1 AND NOT archived", [input.partId])).rows[0];
       if (!part) throw new NotFoundException('Part not found');
+      await this.refuseArticleWithColors(c, input.partId);
       const taken = await c.query('UPDATE parts SET stock = stock - $2, updated_at = now() WHERE id = $1 AND stock >= $2 RETURNING stock', [input.partId, input.quantity]);
       const status = taken.rowCount ? 'used' : 'waiting';
       const id = uuidv7();

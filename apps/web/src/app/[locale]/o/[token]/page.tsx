@@ -66,8 +66,8 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
       <section className={`${framePanel(dark)} mt-5`}>
         <ul className="space-y-2">
           {order.items.map((i) => (
-            <li key={i.name} className="flex justify-between gap-3">
-              <span className="[overflow-wrap:anywhere]">{i.quantity} × {i.name}</span>
+            <li key={i.name + (i.variant ?? '')} className="flex justify-between gap-3">
+              <span className="[overflow-wrap:anywhere]">{i.quantity} × {i.name}{i.variant ? ` — ${i.variant}` : ''}</span>
               <span className="shrink-0 tabular-nums">{money(i.unitPrice * i.quantity)}</span>
             </li>
           ))}

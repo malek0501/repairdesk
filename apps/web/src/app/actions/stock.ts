@@ -41,6 +41,35 @@ function readPart(form: FormData, currency: string, withStock: boolean) {
   };
 }
 
+/** Adds a colour to an article (colorOf), or changes a colour (partId). Name, swatch, selling price (optional), stock or alert level. */
+export async function saveColorAction(locale: string, target: { colorOf: string } | { partId: string }, _prev: PartState, form: FormData): Promise<PartState> {
+  if (!isLocale(locale)) return {};
+  const t = getDict(locale).stock;
+  const label = str(form, 'label').slice(0, 40);
+  const color = str(form, 'color');
+  if (!label || !/^#[0-9a-f]{6}$/i.test(color)) return { error: t.colors.error };
+  try {
+    const me = await api<Me>('/auth/me');
+    const sell = toMinorUnits(str(form, 'sellPrice'), me.shop.currency);
+    if (Number.isNaN(sell)) return { error: t.colors.error };
+    if ('colorOf' in target) {
+      const stock = int(form, 'stock', 0);
+      if (Number.isNaN(stock)) return { error: t.colors.error };
+      await api(`/parts/${encodeURIComponent(target.colorOf)}/colors`, { method: 'POST', body: { label, color, stock, sellPrice: sell } });
+    } else {
+      const minStock = int(form, 'minStock', 1);
+      if (Number.isNaN(minStock)) return { error: t.colors.error };
+      await api(`/parts/${encodeURIComponent(target.partId)}`, { method: 'PATCH', body: { variantLabel: label, variantColor: color, sellPrice: sell, minStock } });
+    }
+  } catch (err) {
+    unstable_rethrow(err);
+    const code = err instanceof ApiError ? (err.body as { code?: string } | null)?.code : undefined;
+    return { error: code === 'duplicate' ? t.colors.duplicate : code === 'article_stock' ? t.colors.articleStock : code === 'article_waiting' ? t.colors.articleWaiting : t.colors.error };
+  }
+  revalidatePath(`/${locale}/stock`);
+  return { ok: true };
+}
+
 export async function savePartAction(locale: string, partId: string | null, _prev: PartState, form: FormData): Promise<PartState> {
   if (!isLocale(locale)) return {};
   const t = getDict(locale).stock;

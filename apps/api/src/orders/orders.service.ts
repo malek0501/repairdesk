@@ -76,8 +76,14 @@ export class OrdersService {
       if (pending >= PENDING_PER_PHONE) throw new HttpException({ message: 'Too many orders waiting for this phone number', code: 'too_many' }, 429);
 
       const ids = input.items.map((i) => i.productId);
+      // What can be ordered: an online article without colours, or one colour of an online article (its price, or the article's).
       const { rows: products } = await c.query(
-        'SELECT id, name, sell_price, stock FROM parts WHERE id = ANY($1) AND online AND NOT archived AND sell_price IS NOT NULL',
+        `SELECT p.id, p.name, p.variant_label, coalesce(p.sell_price, g.sell_price) AS sell_price, p.stock
+         FROM parts p LEFT JOIN parts g ON g.id = p.variant_of
+         WHERE p.id = ANY($1) AND NOT p.archived
+           AND CASE WHEN p.variant_of IS NULL
+                    THEN p.online AND p.sell_price IS NOT NULL AND NOT EXISTS (SELECT 1 FROM parts v WHERE v.variant_of = p.id AND NOT v.archived)
+                    ELSE g.online AND NOT g.archived AND g.sell_price IS NOT NULL END`,
         [ids],
       );
       const byId = new Map(products.map((p) => [p.id as string, p]));
@@ -98,7 +104,7 @@ export class OrdersService {
       );
       for (const i of input.items) {
         const p = byId.get(i.productId)!;
-        await c.query('INSERT INTO order_items (id, shop_id, order_id, part_id, name, unit_price, quantity) VALUES ($1,$2,$3,$4,$5,$6,$7)', [uuidv7(), shop.shop_id, id, p.id, p.name, p.sell_price, i.quantity]);
+        await c.query('INSERT INTO order_items (id, shop_id, order_id, part_id, name, variant_label, unit_price, quantity) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [uuidv7(), shop.shop_id, id, p.id, p.name, p.variant_label, p.sell_price, i.quantity]);
       }
       await this.event(c, shop.shop_id, id, null, { type: 'created', to: 'new' });
       await this.audit.record(c, { shopId: shop.shop_id, action: 'order.placed', entity: 'order', entityId: id, meta: { number, total: subtotal + fee } });
@@ -178,7 +184,7 @@ export class OrdersService {
     return this.db.withTenant(user.shopId, async (c) => {
       const o = (await c.query('SELECT * FROM orders WHERE id = $1', [id])).rows[0];
       if (!o) throw new NotFoundException('Order not found');
-      const items = (await c.query('SELECT i.id, i.part_id, i.name, i.unit_price, i.quantity, p.stock FROM order_items i JOIN parts p ON p.id = i.part_id WHERE i.order_id = $1 ORDER BY i.name', [id])).rows;
+      const items = (await c.query('SELECT i.id, i.part_id, i.name, i.variant_label, i.unit_price, i.quantity, p.stock FROM order_items i JOIN parts p ON p.id = i.part_id WHERE i.order_id = $1 ORDER BY i.name, i.variant_label', [id])).rows;
       const events = (await c.query('SELECT e.id, e.type, e.from_status, e.to_status, e.note, e.created_at, u.name AS actor_name FROM order_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.order_id = $1 ORDER BY e.created_at', [id])).rows;
       // What this phone number did before in this shop: helps spot customers who refuse parcels.
       const history = (await c.query(
@@ -212,7 +218,7 @@ export class OrdersService {
       const from = o.status as OrderStatus;
       if (!canMoveOrder(from, input.status)) throw new ConflictException(`Cannot move an order from "${from}" to "${input.status}"`);
 
-      const items = (await c.query('SELECT part_id, name, quantity FROM order_items WHERE order_id = $1', [id])).rows;
+      const items = (await c.query("SELECT part_id, CASE WHEN variant_label IS NULL THEN name ELSE name || ' — ' || variant_label END AS name, quantity FROM order_items WHERE order_id = $1", [id])).rows;
       if (input.status === 'accepted') {
         const short: string[] = [];
         for (const i of items) {
@@ -260,8 +266,9 @@ export class OrdersService {
   async setOnline(user: AuthUser, partId: string, input: ProductOnlineInput) {
     await this.db.withTenant(user.shopId, async (c) => {
       await assertModule(c, user.shopId, 'stock');
-      const p = (await c.query('SELECT sell_price FROM parts WHERE id = $1', [partId])).rows[0];
+      const p = (await c.query('SELECT sell_price, variant_of FROM parts WHERE id = $1', [partId])).rows[0];
       if (!p) throw new NotFoundException('Part not found');
+      if (p.variant_of) throw new BadRequestException({ message: 'Put the article online, not one colour', code: 'is_color' });
       if (input.online && p.sell_price === null) throw new BadRequestException({ message: 'Set a selling price first', code: 'no_price' });
       await c.query('UPDATE parts SET online = $2, description = coalesce($3, description), updated_at = now() WHERE id = $1', [partId, input.online, input.description ?? null]);
       await this.audit.record(c, { shopId: user.shopId, actorId: user.userId, action: 'part.online_changed', entity: 'part', entityId: partId, meta: { online: input.online } });

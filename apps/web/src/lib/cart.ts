@@ -41,3 +41,24 @@ export function onCartChange(slug: string, cb: () => void) {
 }
 
 export const cartCount = (cart: Cart) => Object.values(cart).reduce((n, q) => n + q, 0);
+
+/** Something that can go in the cart: an article without colours, or one colour of an article. */
+export interface Sellable {
+  id: string;
+  name: string;
+  /** The colour's name, null for an article without colours. */
+  color: string | null;
+  swatch: string | null;
+  price: number;
+  inStock: boolean;
+}
+
+/** Everything a buyer can put in the cart, by id (an article with colours is bought colour by colour). */
+export function sellables(products: Array<{ id: string; name: string; price: number; inStock: boolean; colors?: Array<{ id: string; label: string; color: string | null; price: number; inStock: boolean }> }>) {
+  const m = new Map<string, Sellable>();
+  for (const p of products) {
+    if (p.colors?.length) for (const c of p.colors) m.set(c.id, { id: c.id, name: p.name, color: c.label, swatch: c.color, price: c.price, inStock: c.inStock });
+    else m.set(p.id, { id: p.id, name: p.name, color: null, swatch: null, price: p.price, inStock: p.inStock });
+  }
+  return m;
+}

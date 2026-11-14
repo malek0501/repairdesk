@@ -1,9 +1,9 @@
 'use client';
 
-import { AlertTriangle, Archive, Check, Download, Globe, History, ImageOff, PackagePlus, Pencil, Search, ShoppingCart, Trash2, Upload, X } from 'lucide-react';
+import { AlertTriangle, Archive, Camera, Check, Download, Globe, History, ImageOff, PackagePlus, Palette, Pencil, Search, ShoppingCart, Trash2, Upload, X } from 'lucide-react';
 import { useActionState, useMemo, useState, useTransition } from 'react';
 import { productPhotoAction, setOnlineAction } from '@/app/actions/orders';
-import { archivePartAction, importPartsAction, moveStockAction, partMovesAction, savePartAction, shoppingListAction, type PartState } from '@/app/actions/stock';
+import { archivePartAction, importPartsAction, saveColorAction, moveStockAction, partMovesAction, savePartAction, shoppingListAction, type PartState } from '@/app/actions/stock';
 import type { Part, PartMove, ShoppingGroup } from '@/lib/api';
 import { formatMoney, fromMinorUnits } from '@/lib/countries';
 import { parseCsv, type ImportRow } from '@/lib/csv';
@@ -195,7 +195,128 @@ function ShoppingList({ shopName, t }: { shopName: string; t: Dict }) {
 
 // ---------- page ----------
 
-/** Orders module: show a part on the shop's page, with a short description and one photo (replacing it overwrites the old one). */
+/** Swatch colours offered when adding a colour (the names come from the dictionary, in the same order). */
+const PRESETS = ['#111111', '#f5f5f5', '#9e9e9e', '#1e88e5', '#0d47a1', '#e53935', '#f06292', '#43a047', '#fdd835', '#8e24aa', '#d4af37', '#8d6e63'];
+
+function Swatch({ color, size = 'size-5' }: { color: string | null; size?: string }) {
+  return <span aria-hidden className={`${size} inline-block shrink-0 rounded-full ring-1 ring-black/15`} style={{ background: color ?? 'transparent' }} />;
+}
+
+/** Add a colour to an article (its own stock), or change a colour (name, swatch, own price, alert level). */
+function ColorForm({ article, color, locale, t, currency, onDone }: { article: Part; color: Part | null; locale: Locale; t: Dict; currency: string; onDone: () => void }) {
+  const s = t.stock;
+  const c = s.colors;
+  const [label, setLabel] = useState(color?.variant_label ?? '');
+  const [hex, setHex] = useState(color?.variant_color ?? PRESETS[0]);
+  const [state, action] = useActionState(async (prev: PartState, form: FormData) => {
+    const r = await saveColorAction(locale, color ? { partId: color.id } : { colorOf: article.id }, prev, form);
+    if (r.ok) onDone();
+    return r;
+  }, {} as PartState);
+  const id = color?.id ?? `${article.id}-color`;
+  return (
+    <form action={action} className="space-y-4 rounded-2xl p-4" style={{ background: 'var(--surface-2)' }}>
+      <fieldset>
+        <legend className="label">{c.pick}</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {PRESETS.map((p, i) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => { setHex(p); if (!color || !label) setLabel(c.presets[i]); }}
+              aria-label={c.presets[i]}
+              aria-pressed={hex === p}
+              className="grid size-11 place-items-center rounded-xl"
+              style={{ boxShadow: hex === p ? 'inset 0 0 0 2px var(--primary)' : undefined }}
+            >
+              <Swatch color={p} size="size-7" />
+            </button>
+          ))}
+          <label className="grid size-11 cursor-pointer place-items-center rounded-xl" title={c.custom}>
+            <span className="sr-only">{c.custom}</span>
+            <input type="color" value={hex} onChange={(e) => setHex(e.target.value)} className="size-8 cursor-pointer rounded-full border-0 bg-transparent p-0" />
+          </label>
+        </div>
+      </fieldset>
+      <input type="hidden" name="color" value={hex} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div>
+          <label htmlFor={`${id}-label`} className="label">{c.label}</label>
+          <div className="relative">
+            <span className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2"><Swatch color={hex} /></span>
+            <input id={`${id}-label`} name="label" required maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} className="input ps-11" autoComplete="off" />
+          </div>
+        </div>
+        {color ? (
+          <div>
+            <label htmlFor={`${id}-min`} className="label">{s.minStock}</label>
+            <input id={`${id}-min`} name="minStock" type="number" min={0} max={100000} inputMode="numeric" dir="ltr" defaultValue={color.min_stock} className="input" />
+          </div>
+        ) : (
+          <div>
+            <label htmlFor={`${id}-stock`} className="label">{s.initialStock}</label>
+            <input id={`${id}-stock`} name="stock" type="number" min={0} max={100000} inputMode="numeric" dir="ltr" defaultValue={0} className="input" />
+          </div>
+        )}
+        <div>
+          <label htmlFor={`${id}-sell`} className="label">{s.sell} ({currency})</label>
+          <input id={`${id}-sell`} name="sellPrice" inputMode="decimal" dir="ltr" defaultValue={color ? fromMinorUnits(color.sell_price, currency) : ''} placeholder={article.sell_price !== null ? fromMinorUnits(article.sell_price, currency) : ''} className="input" aria-describedby={`${id}-sell-hint`} />
+          <p id={`${id}-sell-hint`} className="hint">{c.priceHint}</p>
+        </div>
+      </div>
+      <Msg state={state} ok={s.saved} />
+      <div className="flex flex-wrap gap-2">
+        <SubmitButton>{color ? s.save : c.add}</SubmitButton>
+        <button type="button" onClick={onDone} className="btn btn-ghost">{t.common.cancel}</button>
+      </div>
+    </form>
+  );
+}
+
+/** One photo for an article or a colour (replacing it overwrites the old one). */
+function PhotoControl({ part, preview, locale, t }: { part: Part; preview: string | null; locale: Locale; t: Dict }) {
+  const o = t.stock.online;
+  const [msg, setMsg] = useState<{ ok?: boolean; error?: string }>({});
+  const [pending, start] = useTransition();
+  const photo = (file: File | null) =>
+    start(async () => {
+      let form: FormData | null = null;
+      if (file) {
+        form = new FormData();
+        form.set('file', file);
+      }
+      setMsg(await productPhotoAction(locale, part.id, form));
+    });
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-3">
+        {preview ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={preview} alt="" className="size-20 rounded-xl object-cover" />
+        ) : part.photo_version ? (
+          <span className="grid size-20 place-items-center rounded-xl text-primary bg-primary-soft"><Check aria-hidden className="size-6" /></span>
+        ) : (
+          <span className="grid size-20 place-items-center rounded-xl text-muted" style={{ background: 'var(--surface)' }}><ImageOff aria-hidden className="size-6" /></span>
+        )}
+        <label className={`btn btn-ghost btn-sm ${pending ? 'pointer-events-none opacity-60' : 'cursor-pointer'}`}>
+          <Upload aria-hidden className="size-4" /> {part.photo_version ? o.replacePhoto : o.addPhoto}
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { photo(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+        </label>
+        {part.photo_version && (
+          <button type="button" disabled={pending} onClick={() => photo(null)} className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }}>
+            <Trash2 aria-hidden className="size-4" /> {o.removePhoto}
+          </button>
+        )}
+      </div>
+      {msg.error && <p role="alert" className="mt-2 text-sm font-medium" style={{ color: 'var(--danger)' }}>{msg.error}</p>}
+    </div>
+  );
+}
+
+const photoUrl = (locale: Locale, slug: string | null, p: Part, visible: boolean) =>
+  slug && visible && p.photo_version ? `/${locale}/s/${slug}/p/${p.id}/photo?v=${p.photo_version}` : null;
+
+/** Orders module: show an article on the shop's page, with a short description and one photo. */
 function OnlinePanel({ part, slug, locale, t }: { part: Part; slug: string | null; locale: Locale; t: Dict }) {
   const o = t.stock.online;
   const [online, setOnline] = useState(part.online);
@@ -211,16 +332,6 @@ function OnlinePanel({ part, slug, locale, t }: { part: Part; slug: string | nul
       if (r.error) setOnline(before);
     });
   };
-  const photo = (file: File | null) =>
-    start(async () => {
-      let form: FormData | null = null;
-      if (file) {
-        form = new FormData();
-        form.set('file', file);
-      }
-      setMsg(await productPhotoAction(locale, part.id, form));
-    });
-  const preview = slug && part.online && part.photo_version ? `/${locale}/s/${slug}/p/${part.id}/photo?v=${part.photo_version}` : null;
   return (
     <div className="space-y-4 rounded-2xl p-4" style={{ background: 'var(--surface-2)' }}>
       <label className="flex cursor-pointer items-start justify-between gap-4">
@@ -237,25 +348,8 @@ function OnlinePanel({ part, slug, locale, t }: { part: Part; slug: string | nul
       </div>
       <div>
         <p className="label">{o.photo}</p>
-        <div className="flex flex-wrap items-center gap-3">
-          {preview ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview} alt="" className="size-20 rounded-xl object-cover" />
-          ) : part.photo_version ? (
-            <span className="grid size-20 place-items-center rounded-xl text-primary bg-primary-soft"><Check aria-hidden className="size-6" /></span>
-          ) : (
-            <span className="grid size-20 place-items-center rounded-xl text-muted" style={{ background: 'var(--surface)' }}><ImageOff aria-hidden className="size-6" /></span>
-          )}
-          <label className={`btn btn-ghost btn-sm ${pending ? 'pointer-events-none opacity-60' : 'cursor-pointer'}`}>
-            <Upload aria-hidden className="size-4" /> {part.photo_version ? o.replacePhoto : o.addPhoto}
-            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { photo(e.target.files?.[0] ?? null); e.target.value = ''; }} />
-          </label>
-          {part.photo_version && (
-            <button type="button" disabled={pending} onClick={() => photo(null)} className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }}>
-              <Trash2 aria-hidden className="size-4" /> {o.removePhoto}
-            </button>
-          )}
-        </div>
+        <PhotoControl part={part} preview={photoUrl(locale, slug, part, part.online)} locale={locale} t={t} />
+        {part.has_variants && <p className="hint">{t.stock.colors.photoHint}</p>}
       </div>
       {msg.error && <p role="alert" className="text-sm font-medium" style={{ color: 'var(--danger)' }}>{msg.error}</p>}
       {msg.ok && !pending && <p role="status" className="flex items-center gap-1.5 text-sm font-medium" style={{ color: 'var(--success)' }}><Check aria-hidden className="size-4" /> {o.saved}</p>}
@@ -263,18 +357,51 @@ function OnlinePanel({ part, slug, locale, t }: { part: Part; slug: string | nul
   );
 }
 
+type Panel = 'edit' | 'purchase' | 'adjust' | 'moves' | 'online' | 'color' | 'photo';
+
 export function StockView({ parts, locale, t, currency, shopName, canManage, selling = false, slug = null }: { parts: Part[]; locale: Locale; t: Dict; currency: string; shopName: string; canManage: boolean; /** Orders module on. */ selling?: boolean; slug?: string | null }) {
   const s = t.stock;
   const [q, setQ] = useState('');
   const [lowOnly, setLowOnly] = useState(false);
   const [panel, setPanel] = useState<'add' | 'import' | null>(null);
-  const [open, setOpen] = useState<{ id: string; what: 'edit' | 'purchase' | 'adjust' | 'moves' | 'online' } | null>(null);
+  const [open, setOpen] = useState<{ id: string; what: Panel } | null>(null);
   const [pending, start] = useTransition();
+  const toggle = (id: string, what: Panel) => setOpen(open?.id === id && open.what === what ? null : { id, what });
+  const isOpen = (id: string, what: Panel) => open?.id === id && open.what === what;
+
+  // Articles, each with its colours (a colour is a part of its own, linked to its article).
+  const colorsOf = useMemo(() => {
+    const m = new Map<string, Part[]>();
+    for (const p of parts) if (p.variant_of) m.set(p.variant_of, [...(m.get(p.variant_of) ?? []), p]);
+    for (const list of m.values()) list.sort((a, b) => (a.variant_label ?? '').localeCompare(b.variant_label ?? ''));
+    return m;
+  }, [parts]);
+  const articles = useMemo(() => parts.filter((p) => !p.variant_of), [parts]);
   const shown = useMemo(() => {
     const words = norm(q).split(/\s+/).filter(Boolean);
-    return parts.filter((p) => (!lowOnly || p.low) && words.every((w) => norm(`${p.name} ${p.compatible} ${p.supplier}`).includes(w)));
-  }, [parts, q, lowOnly]);
+    return articles.filter((p) => {
+      const colors = colorsOf.get(p.id) ?? [];
+      const low = p.low || colors.some((c) => c.low);
+      const text = norm(`${p.name} ${p.compatible} ${p.supplier} ${colors.map((c) => c.variant_label).join(' ')}`);
+      return (!lowOnly || low) && words.every((w) => text.includes(w));
+    });
+  }, [articles, colorsOf, q, lowOnly]);
   const lowCount = parts.filter((p) => p.low).length;
+
+  const buttons = (p: Part, list: Panel[]) => (
+    <div className="flex flex-wrap gap-2">
+      {list.map((w) => (
+        <button key={w} type="button" aria-expanded={isOpen(p.id, w)} onClick={() => toggle(p.id, w)} className="btn btn-ghost btn-sm">
+          {w === 'edit' && <Pencil aria-hidden className="size-4" />}
+          {w === 'online' && <Globe aria-hidden className="size-4" />}
+          {w === 'color' && <Palette aria-hidden className="size-4" />}
+          {w === 'photo' && <Camera aria-hidden className="size-4" />}
+          {{ purchase: s.receive, adjust: s.count, edit: s.edit, moves: s.moves, online: s.online.title, color: s.colors.add, photo: s.online.photo }[w]}
+        </button>
+      ))}
+      <button type="button" disabled={pending} onClick={() => start(async () => void (await archivePartAction(locale, p.id)))} className="btn btn-ghost btn-sm"><Archive aria-hidden className="size-4" /> {s.archive}</button>
+    </div>
+  );
 
   return (
     <div className="space-y-5">
@@ -307,48 +434,76 @@ export function StockView({ parts, locale, t, currency, shopName, canManage, sel
         <p className="text-sm text-muted">{s.noMatch}</p>
       ) : (
         <ul className="space-y-2.5">
-          {shown.map((p) => (
-            <li key={p.id} className="glass p-4" style={{ borderRadius: '1.25rem' }}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-display truncate font-semibold">{p.name}{selling && p.online && <span className="ms-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 align-middle text-xs font-bold text-primary bg-primary-soft"><Globe aria-hidden className="size-3" /> {s.online.on}</span>}</p>
-                  <p className="truncate text-sm text-muted">{[s.qualities[p.quality], p.compatible, p.supplier].filter(Boolean).join(' · ')}</p>
-                  {p.waiting > 0 && <p className="mt-1 text-xs font-bold" style={{ color: 'var(--st-awaiting_parts-fg)' }}>{fill(s.waitingN, { n: p.waiting })}</p>}
+          {shown.map((p) => {
+            const colors = colorsOf.get(p.id) ?? [];
+            const total = colors.length ? colors.reduce((n, c) => n + c.stock, 0) : p.stock;
+            const low = colors.length ? colors.some((c) => c.low) : p.low;
+            const panels: Panel[] = colors.length ? ['edit', 'color'] : ['purchase', 'adjust', 'edit', 'moves', 'color'];
+            if (selling) panels.splice(panels.indexOf('edit') + 1, 0, 'online');
+            return (
+              <li key={p.id} className="glass p-4" style={{ borderRadius: '1.25rem' }}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-display truncate font-semibold">{p.name}{selling && p.online && <span className="ms-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 align-middle text-xs font-bold text-primary bg-primary-soft"><Globe aria-hidden className="size-3" /> {s.online.on}</span>}</p>
+                    <p className="truncate text-sm text-muted">{[s.qualities[p.quality], p.compatible, p.supplier].filter(Boolean).join(' · ')}</p>
+                    {p.waiting > 0 && <p className="mt-1 text-xs font-bold" style={{ color: 'var(--st-awaiting_parts-fg)' }}>{fill(s.waitingN, { n: p.waiting })}</p>}
+                  </div>
+                  <div className="text-end">
+                    <p className="font-display text-2xl font-semibold tabular-nums" style={{ color: low ? 'var(--danger)' : undefined }}>{total}</p>
+                    <p className="text-xs text-muted">{colors.length ? fill(s.colors.count, { n: colors.length }) : p.low ? s.low : `${s.minStock} ${p.min_stock}`}</p>
+                  </div>
                 </div>
-                <div className="text-end">
-                  <p className="font-display text-2xl font-semibold tabular-nums" style={{ color: p.low ? 'var(--danger)' : undefined }}>{p.stock}</p>
-                  <p className="text-xs text-muted">{p.low ? s.low : `${s.minStock} ${p.min_stock}`}</p>
-                </div>
-              </div>
-              {canManage && p.cost_price !== null && (
-                <p className="mt-2 text-sm text-muted tabular-nums">{s.cost}: {formatMoney(p.cost_price, currency, locale)}{p.sell_price !== null && <> · {s.sell}: {formatMoney(p.sell_price, currency, locale)}</>}</p>
-              )}
-              {canManage && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {(['purchase', 'adjust', 'edit', 'moves'] as const).map((w) => (
-                    <button key={w} type="button" aria-expanded={open?.id === p.id && open.what === w} onClick={() => setOpen(open?.id === p.id && open.what === w ? null : { id: p.id, what: w })} className="btn btn-ghost btn-sm">
-                      {w === 'edit' && <Pencil aria-hidden className="size-4" />}
-                      {w === 'purchase' ? s.receive : w === 'adjust' ? s.count : w === 'edit' ? s.edit : s.moves}
-                    </button>
-                  ))}
-                  {selling && (
-                    <button type="button" aria-expanded={open?.id === p.id && open.what === 'online'} onClick={() => setOpen(open?.id === p.id && open.what === 'online' ? null : { id: p.id, what: 'online' })} className="btn btn-ghost btn-sm">
-                      <Globe aria-hidden className="size-4" /> {s.online.title}
-                    </button>
-                  )}
-                  <button type="button" disabled={pending} onClick={() => start(async () => void (await archivePartAction(locale, p.id)))} className="btn btn-ghost btn-sm"><Archive aria-hidden className="size-4" /> {s.archive}</button>
-                </div>
-              )}
-              {open?.id === p.id && (
-                <div className="mt-3">
-                  {open.what === 'edit' && <PartForm part={p} locale={locale} t={t} currency={currency} onDone={() => setOpen(null)} />}
-                  {(open.what === 'purchase' || open.what === 'adjust') && <MoveForm part={p} mode={open.what} locale={locale} t={t} />}
-                  {open.what === 'moves' && <Moves partId={p.id} locale={locale} t={t} />}
-                  {open.what === 'online' && <OnlinePanel part={p} slug={slug} locale={locale} t={t} />}
-                </div>
-              )}
-            </li>
-          ))}
+                {canManage && p.cost_price !== null && (
+                  <p className="mt-2 text-sm text-muted tabular-nums">{s.cost}: {formatMoney(p.cost_price, currency, locale)}{p.sell_price !== null && <> · {s.sell}: {formatMoney(p.sell_price, currency, locale)}</>}</p>
+                )}
+                {canManage && <div className="mt-3">{buttons(p, panels)}</div>}
+                {open?.id === p.id && (
+                  <div className="mt-3">
+                    {open.what === 'edit' && <PartForm part={p} locale={locale} t={t} currency={currency} onDone={() => setOpen(null)} />}
+                    {(open.what === 'purchase' || open.what === 'adjust') && <MoveForm part={p} mode={open.what} locale={locale} t={t} />}
+                    {open.what === 'moves' && <Moves partId={p.id} locale={locale} t={t} />}
+                    {open.what === 'online' && <OnlinePanel part={p} slug={slug} locale={locale} t={t} />}
+                    {open.what === 'color' && (
+                      <>
+                        {!colors.length && p.stock > 0 && <p className="mb-3 text-sm font-medium" style={{ color: 'var(--st-awaiting_parts-fg)' }}>{s.colors.articleStock}</p>}
+                        <ColorForm article={p} color={null} locale={locale} t={t} currency={currency} onDone={() => setOpen(null)} />
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {colors.length > 0 && (
+                  <ul className="mt-4 space-y-2 border-t pt-3" style={{ borderColor: 'var(--border)' }} aria-label={s.colors.title}>
+                    {colors.map((c) => (
+                      <li key={c.id} className="rounded-2xl p-3" style={{ background: 'var(--surface-2)' }}>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <Swatch color={c.variant_color} size="size-6" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-semibold">{c.variant_label}</span>
+                            <span className="block text-xs text-muted">
+                              {c.low ? s.low : `${s.minStock} ${c.min_stock}`}
+                              {c.sell_price !== null && <> · {s.sell}: {formatMoney(c.sell_price, currency, locale)}</>}
+                              {c.waiting > 0 && <> · {fill(s.waitingN, { n: c.waiting })}</>}
+                            </span>
+                          </span>
+                          <span className="font-display text-xl font-semibold tabular-nums" style={{ color: c.low ? 'var(--danger)' : undefined }}>{c.stock}</span>
+                        </div>
+                        {canManage && <div className="mt-2.5">{buttons(c, selling ? ['purchase', 'adjust', 'edit', 'photo', 'moves'] : ['purchase', 'adjust', 'edit', 'moves'])}</div>}
+                        {open?.id === c.id && (
+                          <div className="mt-3">
+                            {open.what === 'edit' && <ColorForm article={p} color={c} locale={locale} t={t} currency={currency} onDone={() => setOpen(null)} />}
+                            {(open.what === 'purchase' || open.what === 'adjust') && <MoveForm part={c} mode={open.what} locale={locale} t={t} />}
+                            {open.what === 'moves' && <Moves partId={c.id} locale={locale} t={t} />}
+                            {open.what === 'photo' && <PhotoControl part={c} preview={photoUrl(locale, slug, c, p.online)} locale={locale} t={t} />}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

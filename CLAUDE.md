@@ -36,6 +36,9 @@ estimate/final amount in minor units, `promised_at`, `assigned_to`, encrypted pa
   are drawn inside `ShopFrame` with the shop's template and accent. Status: new → accepted (stock taken, all or nothing, moves `sold`) →
   shipped (carrier + tracking typed by the shop) → delivered; rejected / cancelled / returned (stock put back, moves `unsold`).
   Delivery companies are manual for now (`orders/delivery.ts` holds the interface for future carrier APIs; no carrier API verified).
+  Colours (migration 020): a colour is a part of its own (`variant_of`, `variant_label`, `variant_color`, own stock, optional own price
+  and photo); the article keeps the shared details and no stock of its own (moves on it are refused), edits to it flow to its colours.
+  The buyer must pick a colour; `order_items.variant_label` freezes it. `POST /parts/:id/colors`.
   Max 3 open "new" orders per phone, honeypot field, 5 orders/min per IP. Staff: `/orders` (badge for new orders), Settings → Delivery fees.
 - Assisted quote (no module): `GET /tickets/price-hint` = median price/time of the shop's past repairs for the same model and issue.
 
@@ -80,7 +83,7 @@ estimate/final amount in minor units, `promised_at`, `assigned_to`, encrypted pa
 - Access tokens are stateless: a disabled member keeps access up to 15 min.
 - Pick-up reminders are manual (WhatsApp link suggested on the repair page, "To remind" on the board). Automatic sending would need
   a cross-shop worker job (SECURITY DEFINER function) and a real WhatsApp provider.
-- Migration 019 (online orders) lives on the local branch `feat/commandes-livraison` only (tested on local Docker 14/11/2026).
+- Migrations 019 (online orders) and 020 (colours) live on the local branch `feat/commandes-livraison` only (tested on local Docker 14/11/2026).
 - Migrations 011 (warranty) to 018 (shop page photos): applied and tested on the local Docker stack (14/11/2026), not deployed yet.
   `public_ticket_status` is redefined in 011 and again in 015 (drop + create).
 - Under RLS a shop cannot see other shops, so "is this value already taken by another shop?" (e.g. `shops.slug`) must be answered by the
