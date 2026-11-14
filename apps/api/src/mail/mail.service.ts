@@ -49,7 +49,7 @@ export class MailService implements OnModuleInit {
     }
   }
 
-  async send(to: string, kind: MailKind, locale: MailLocale, vars: { name: string; code?: string }): Promise<void> {
+  async send(to: string, kind: MailKind, locale: MailLocale, vars: { name: string; code?: string; details?: string }): Promise<void> {
     const mail = renderMail(kind, locale, vars);
     if (!this.transport) {
       MailService.outbox.push({ to, kind, subject: mail.subject, text: mail.text, code: vars.code });
@@ -61,7 +61,7 @@ export class MailService implements OnModuleInit {
   }
 
   /** For emails nobody waits for (and whose timing must not reveal anything): failures are logged, never thrown. */
-  sendInBackground(to: string, kind: MailKind, locale: MailLocale, vars: { name: string; code?: string }) {
+  sendInBackground(to: string, kind: MailKind, locale: MailLocale, vars: { name: string; code?: string; details?: string }) {
     this.send(to, kind, locale, vars).catch((err: Error) => this.log.error(`email ${kind} failed: ${err.message}`));
   }
 }

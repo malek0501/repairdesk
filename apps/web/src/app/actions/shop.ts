@@ -18,7 +18,7 @@ const IMAGE_CHOICES = ['lamp', 'bench', 'board', 'none', 'upload'] as const;
 /** Owner: which optional modules are on (a checkbox per module; unchecked = off). */
 export async function saveModulesAction(locale: string, _prev: ShopState, form: FormData): Promise<ShopState> {
   if (!isLocale(locale)) return {};
-  const body = Object.fromEntries((['stock', 'timer', 'publicPage', 'ai'] as const).map((k) => [k, form.get(k) === 'on']));
+  const body = Object.fromEntries((['stock', 'timer', 'publicPage', 'ai', 'orders'] as const).map((k) => [k, form.get(k) === 'on']));
   try {
     await api('/tickets/modules', { method: 'PUT', body });
   } catch (err) {

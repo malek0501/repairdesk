@@ -13,6 +13,7 @@ import { HealthController } from './health/health.controller';
 import { MailModule } from './mail/mail.service';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ReportsModule } from './reports/reports.module';
+import { OrdersModule } from './orders/orders.module';
 import { ShopModule } from './shop/shop.module';
 import { StockModule } from './stock/stock.module';
 import { StorageModule } from './storage/storage.module';
@@ -43,6 +44,7 @@ import { UsersModule } from './users/users.module';
     StockModule,
     ShopModule,
     AiModule,
+    OrdersModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

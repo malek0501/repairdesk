@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, CreditCard, History, LayoutGrid, LogOut, Package, Plus, Settings, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react';
+import { BarChart3, CreditCard, History, LayoutGrid, LogOut, Package, Plus, Settings, ShoppingBag, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -20,6 +20,9 @@ interface Props {
   subscription: Subscription;
   /** The stock module is on: show the Stock screen in the menu. */
   showStock?: boolean;
+  /** The online orders module is on, and how many new orders wait for an answer. */
+  showOrders?: boolean;
+  newOrders?: number;
   children: React.ReactNode;
 }
 
@@ -39,7 +42,7 @@ function Avatar({ name, size = 'size-10' }: { name: string; size?: string }) {
   );
 }
 
-export function AppShell({ locale, t, shopName, userName, isOwner, canReports, subscription, showStock = false, children }: Props) {
+export function AppShell({ locale, t, shopName, userName, isOwner, canReports, subscription, showStock = false, showOrders = false, newOrders = 0, children }: Props) {
   const pathname = usePathname();
   const uid = useId();
   const active = (href: string) => pathname === href || pathname.startsWith(href + '/');
@@ -49,6 +52,7 @@ export function AppShell({ locale, t, shopName, userName, isOwner, canReports, s
     { href: `/${locale}/history`, label: t.nav.history, Icon: History },
     { href: `/${locale}/customers`, label: t.nav.customers, Icon: Users },
     ...(canReports ? [{ href: `/${locale}/performance`, label: t.nav.performance, short: t.nav.performanceShort, Icon: BarChart3 }] : []),
+    ...(showOrders ? [{ href: `/${locale}/orders`, label: t.nav.orders, Icon: ShoppingBag, badge: newOrders }] : []),
     ...(showStock ? [{ href: `/${locale}/stock`, label: t.nav.stock, Icon: Package }] : []),
     { href: `/${locale}/settings`, label: t.nav.settings, Icon: Settings },
     ...(isOwner ? [{ href: `/${locale}/billing`, label: t.billing.nav, Icon: CreditCard }] : []),
@@ -72,7 +76,7 @@ export function AppShell({ locale, t, shopName, userName, isOwner, canReports, s
           </Link>
 
           <nav aria-label="Main" className="mt-6 flex flex-col gap-1">
-            {nav.map(({ href, label, Icon }) => (
+            {nav.map(({ href, label, Icon, badge }) => (
               <Link
                 key={href}
                 href={href}
@@ -84,6 +88,7 @@ export function AppShell({ locale, t, shopName, userName, isOwner, canReports, s
                 )}
                 <Icon aria-hidden className="relative size-5" />
                 <span className="relative">{label}</span>
+                {badge ? <span className="relative ms-auto rounded-full px-2 py-0.5 text-xs font-bold text-white tabular-nums" style={{ background: 'var(--danger)' }}>{badge}</span> : null}
               </Link>
             ))}
           </nav>
@@ -107,12 +112,19 @@ export function AppShell({ locale, t, shopName, userName, isOwner, canReports, s
       <div className="flex min-h-dvh min-w-0 flex-col pb-32 lg:pb-0">
         {/* ───────── Mobile top bar ───────── */}
         <header className="glass sticky top-3 z-20 mx-3 mt-3 flex items-center justify-between gap-2 py-2 ps-3 pe-2 lg:hidden" style={{ borderRadius: '1.25rem' }}>
-          <div className="flex min-w-0 items-center gap-2.5">
+          {/* The (decorative) shop badge gives its place to the icons on the narrowest phones. */}
+          <div className={`flex min-w-0 items-center gap-2.5 ${showOrders && showStock ? 'max-[379px]:hidden' : ''}`}>
             <Avatar name={shopName} size="size-10" />
             <p className="hidden truncate font-display text-sm font-semibold min-[430px]:block">{shopName}</p>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
             <LocaleSwitcher current={locale} compact />
+            {showOrders && (
+              <Link href={`/${locale}/orders`} aria-label={newOrders ? `${t.nav.orders} (${newOrders})` : t.nav.orders} className="relative grid size-11 place-items-center rounded-xl text-muted hover:text-fg">
+                <ShoppingBag aria-hidden className="size-5" />
+                {newOrders > 0 && <span aria-hidden className="absolute end-0.5 top-0.5 grid min-w-5 place-items-center rounded-full px-1 text-[0.65rem] font-bold text-white" style={{ background: 'var(--danger)' }}>{newOrders}</span>}
+              </Link>
+            )}
             {showStock && (
               <Link href={`/${locale}/stock`} aria-label={t.nav.stock} className="grid size-11 place-items-center rounded-xl text-muted hover:text-fg">
                 <Package aria-hidden className="size-5" />
@@ -164,6 +176,8 @@ interface NavItem {
   /** Shorter label for the narrow mobile dock (the full one stays as the accessible name). */
   short?: string;
   Icon: LucideIcon;
+  /** A count shown next to the label (new orders). */
+  badge?: number;
 }
 
 function DockLink({ item, isActive, uid }: { item: NavItem; isActive: boolean; uid: string }) {

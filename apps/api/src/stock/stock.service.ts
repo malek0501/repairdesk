@@ -16,7 +16,7 @@ import { assertModule } from '../common/shop-settings';
 import { DatabaseService } from '../database/database.service';
 
 const PART_COLUMNS = `p.id, p.name, p.compatible, p.quality, p.cost_price, p.sell_price, p.supplier, p.supplier_phone,
-  p.min_stock, p.stock, p.archived, p.created_at, p.updated_at,
+  p.min_stock, p.stock, p.archived, p.created_at, p.updated_at, p.online, p.description, p.photo_version,
   (SELECT coalesce(sum(tp.quantity), 0)::int FROM ticket_parts tp WHERE tp.part_id = p.id AND tp.status = 'waiting') AS waiting`;
 
 /**
@@ -152,8 +152,8 @@ export class StockService {
   async moves(user: AuthUser, id: string) {
     return this.db.withTenant(user.shopId, async (c) => {
       const { rows } = await c.query(
-        `SELECT m.id, m.delta, m.reason, m.note, m.created_at, m.ticket_id, t.number AS ticket_number, u.name AS actor_name
-         FROM part_moves m LEFT JOIN tickets t ON t.id = m.ticket_id LEFT JOIN users u ON u.id = m.actor_id
+        `SELECT m.id, m.delta, m.reason, m.note, m.created_at, m.ticket_id, t.number AS ticket_number, m.order_id, o.number AS order_number, u.name AS actor_name
+         FROM part_moves m LEFT JOIN tickets t ON t.id = m.ticket_id LEFT JOIN orders o ON o.id = m.order_id LEFT JOIN users u ON u.id = m.actor_id
          WHERE m.part_id = $1 ORDER BY m.created_at DESC LIMIT 100`,
         [id],
       );

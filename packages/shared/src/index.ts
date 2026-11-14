@@ -262,12 +262,12 @@ export type UpdateRepairSettings = z.infer<typeof updateRepairSettingsSchema>;
 
 // ---------- Optional modules (each switched on by the owner in Settings; nothing is required to start) ----------
 
-export const MODULES = ['stock', 'timer', 'publicPage', 'ai'] as const;
+export const MODULES = ['stock', 'timer', 'publicPage', 'ai', 'orders'] as const;
 export type ModuleName = (typeof MODULES)[number];
 /** Partial on purpose: switching one module on or off leaves the others as they are. */
-export const modulesSchema = z.object({ stock: z.boolean(), timer: z.boolean(), publicPage: z.boolean(), ai: z.boolean() }).partial();
+export const modulesSchema = z.object({ stock: z.boolean(), timer: z.boolean(), publicPage: z.boolean(), ai: z.boolean(), orders: z.boolean() }).partial();
 export type ModuleSettings = Required<z.infer<typeof modulesSchema>>;
-export const DEFAULT_MODULES: ModuleSettings = { stock: false, timer: false, publicPage: false, ai: false };
+export const DEFAULT_MODULES: ModuleSettings = { stock: false, timer: false, publicPage: false, ai: false, orders: false };
 
 /** "What do we usually charge for this?": past repairs of the same model whose description starts like this issue. */
 export const priceHintQuerySchema = z.object({
@@ -342,6 +342,86 @@ export const addTicketPartSchema = z.object({
   quantity: z.number().int().min(1).max(100).default(1),
 });
 export type AddTicketPartInput = z.infer<typeof addTicketPartSchema>;
+
+// ---------- Online orders & delivery (module "orders": needs the stock and public page modules) ----------
+
+/** A part shown in the shop's online catalog: its selling price is required, one photo at most. */
+export const productOnlineSchema = z.object({
+  online: z.boolean(),
+  description: z.string().trim().max(300).optional(),
+});
+export type ProductOnlineInput = z.infer<typeof productOnlineSchema>;
+
+/** Tunisia's 24 governorates, offered as a list when the shop is in Tunisia (free text elsewhere). */
+export const TN_GOVERNORATES = [
+  'Ariana', 'Béja', 'Ben Arous', 'Bizerte', 'Gabès', 'Gafsa', 'Jendouba', 'Kairouan', 'Kasserine', 'Kébili', 'Le Kef', 'Mahdia',
+  'La Manouba', 'Médenine', 'Monastir', 'Nabeul', 'Sfax', 'Sidi Bouzid', 'Siliana', 'Sousse', 'Tataouine', 'Tozeur', 'Tunis', 'Zaghouan',
+] as const;
+
+/**
+ * A customer's order from the shop's page. Prices are NEVER taken from here: the server reads them from the catalog.
+ * Cash on delivery only for now. `website` is a trap field hidden from people: bots fill it, humans do not.
+ */
+export const placeOrderSchema = z.object({
+  items: z
+    .array(z.object({ productId: z.string().uuid(), quantity: z.number().int().min(1).max(20) }))
+    .min(1)
+    .max(20)
+    .refine((items) => new Set(items.map((i) => i.productId)).size === items.length, 'Each product once'),
+  name: z.string().trim().min(2).max(120),
+  phone: z.string().trim().regex(/^\+?[0-9 .-]{8,20}$/, 'Phone number'),
+  region: z.string().trim().min(2).max(60),
+  city: z.string().trim().max(80).default(''),
+  address: z.string().trim().min(5).max(300),
+  note: z.string().trim().max(300).default(''),
+  website: z.string().max(0).optional(),
+});
+export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
+
+export const ORDER_STATUSES = ['new', 'accepted', 'rejected', 'shipped', 'delivered', 'returned', 'cancelled'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+/**
+ * new → accepted (stock taken) | rejected
+ * accepted → shipped (carrier + tracking) | cancelled (stock back)
+ * shipped → delivered | returned (stock back)
+ */
+export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+  new: ['accepted', 'rejected'],
+  accepted: ['shipped', 'cancelled'],
+  shipped: ['delivered', 'returned'],
+  rejected: [],
+  delivered: [],
+  returned: [],
+  cancelled: [],
+};
+export const canMoveOrder = (from: OrderStatus, to: OrderStatus) => ORDER_TRANSITIONS[from].includes(to);
+
+export const orderStatusChangeSchema = z
+  .object({
+    status: z.enum(ORDER_STATUSES),
+    note: z.string().trim().max(300).optional(),
+    /** Delivery company and its tracking number, when shipping. */
+    carrier: z.string().trim().max(60).optional(),
+    tracking: z.string().trim().max(80).optional(),
+  })
+  .refine((v) => v.status !== 'shipped' || (v.carrier && v.carrier.length > 0), { message: 'Carrier required to ship', path: ['carrier'] });
+export type OrderStatusChange = z.infer<typeof orderStatusChangeSchema>;
+
+export const orderListQuerySchema = z.object({
+  status: z.enum([...ORDER_STATUSES, 'open'] as [string, ...string[]]).optional(),
+  q: z.string().trim().max(100).optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+export type OrderListQuery = z.infer<typeof orderListQuerySchema>;
+
+/** Delivery terms shown to customers: a flat fee, free from an order amount (optional). Minor units. */
+export const orderSettingsSchema = z.object({
+  deliveryFee: money,
+  freeDeliveryFrom: money.nullable(),
+});
+export type OrderSettings = z.infer<typeof orderSettingsSchema>;
+export const DEFAULT_ORDER_SETTINGS: OrderSettings = { deliveryFee: 7000, freeDeliveryFrom: null };
 
 // ---------- Public shop page & reviews ----------
 

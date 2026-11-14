@@ -42,6 +42,7 @@ export function ModulesForm({ modules, aiReady, locale, t }: { modules: Modules;
       <Switch name="stock" label={m.stock.label} hint={m.stock.hint} defaultChecked={modules.stock} />
       <Switch name="timer" label={m.timer.label} hint={m.timer.hint} defaultChecked={modules.timer} />
       <Switch name="publicPage" label={m.publicPage.label} hint={m.publicPage.hint} defaultChecked={modules.publicPage} />
+      <Switch name="orders" label={m.orders.label} hint={`${m.orders.hint} ${m.ordersNeeds}`} defaultChecked={modules.orders} />
       <Switch name="ai" label={m.ai.label} hint={aiReady ? m.ai.hint : `${m.ai.hint} ${m.aiUnavailable}`} defaultChecked={modules.ai} disabled={!aiReady && !modules.ai} />
       <Status state={state} ok={m.saved} />
       <div className="max-w-xs"><SubmitButton>{t.settings.notif.save}</SubmitButton></div>

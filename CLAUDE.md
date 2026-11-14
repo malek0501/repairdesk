@@ -30,6 +30,13 @@ estimate/final amount in minor units, `promised_at`, `assigned_to`, encrypted pa
 - `ai`: `apps/api/src/ai` (official `@anthropic-ai/sdk`, model `AI_MODEL` default `claude-opus-5-5`, effort low, server-side refusal fallback).
   Off for everyone without `ANTHROPIC_API_KEY`. Drafts only (staff send), never the customer's name or phone in prompts, every call logged in
   `ai_requests` (migration 016), capped per shop and month (`AI_MONTHLY_LIMIT`).
+- `orders` (needs stock + publicPage): `apps/api/src/orders` (tables `orders`, `order_items`, `order_events`, migration 019). Customers order
+  parts marked online (`parts.online`, selling price required, one photo per part) from the public page; cash on delivery only, the server
+  recomputes every price. Cart in localStorage (`lib/cart.ts`); checkout `/[locale]/s/<slug>/commande` and tracking `/[locale]/o/<token>`
+  are drawn inside `ShopFrame` with the shop's template and accent. Status: new → accepted (stock taken, all or nothing, moves `sold`) →
+  shipped (carrier + tracking typed by the shop) → delivered; rejected / cancelled / returned (stock put back, moves `unsold`).
+  Delivery companies are manual for now (`orders/delivery.ts` holds the interface for future carrier APIs; no carrier API verified).
+  Max 3 open "new" orders per phone, honeypot field, 5 orders/min per IP. Staff: `/orders` (badge for new orders), Settings → Delivery fees.
 - Assisted quote (no module): `GET /tickets/price-hint` = median price/time of the shop's past repairs for the same model and issue.
 
 ## Rules that must not break
@@ -65,7 +72,7 @@ estimate/final amount in minor units, `promised_at`, `assigned_to`, encrypted pa
 
 ## Known technical debt
 - The board loads 20 cards per column, so "late / due today" counts only cover loaded cards.
-- README CI section still says 4 e2e suites (there are 13).
+- README CI section still says 4 e2e suites (there are 15).
 - Product metrics: `admin_usage_metrics()` (migration 012), shown in the operator console "Utilisation" section. Aggregated counts only;
   "active shop" = at least one `ticket_events` row that week. Weeks start Monday in the database time zone (UTC).
 - Rate limiter is in memory (one server only). Photos are on a local volume (one server only).
@@ -73,6 +80,7 @@ estimate/final amount in minor units, `promised_at`, `assigned_to`, encrypted pa
 - Access tokens are stateless: a disabled member keeps access up to 15 min.
 - Pick-up reminders are manual (WhatsApp link suggested on the repair page, "To remind" on the board). Automatic sending would need
   a cross-shop worker job (SECURITY DEFINER function) and a real WhatsApp provider.
+- Migration 019 (online orders) lives on the local branch `feat/commandes-livraison` only (tested on local Docker 14/11/2026).
 - Migrations 011 (warranty) to 018 (shop page photos): applied and tested on the local Docker stack (14/11/2026), not deployed yet.
   `public_ticket_status` is redefined in 011 and again in 015 (drop + create).
 - Under RLS a shop cannot see other shops, so "is this value already taken by another shop?" (e.g. `shops.slug`) must be answered by the

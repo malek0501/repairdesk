@@ -1,10 +1,11 @@
-import { Bell, Blocks, Globe, Lock, MessageSquareText, ShieldCheck, Star, Store, UserCog, Users } from 'lucide-react';
+import { Bell, Blocks, Truck, Globe, Lock, MessageSquareText, ShieldCheck, Star, Store, UserCog, Users } from 'lucide-react';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { ChangePasswordForm } from '@/components/change-password-form';
 import { AssignmentSettingsForm } from '@/components/assignment-settings-form';
 import { NotificationSettingsForm } from '@/components/notification-settings-form';
+import { OrderSettingsForm } from '@/components/order-settings-form';
 import { PageHeader } from '@/components/page-header';
 import { RepairSettingsForm } from '@/components/repair-settings-form';
 import { BoardSettingsForm, ModulesForm, ProfileForm, ReviewsList } from '@/components/shop-settings-forms';
@@ -12,7 +13,7 @@ import { ShopPhoneForm } from '@/components/shop-phone-form';
 import { StaffForm } from '@/components/staff-form';
 import { StaffRow } from '@/components/staff-row';
 import { TemplateEditor } from '@/components/template-editor';
-import { api, type AiStatus, type Me, type NotifSettings, type ReviewItem, type ShopProfile, type StaffMember, type TemplateItem } from '@/lib/api';
+import { api, type AiStatus, type Me, type NotifSettings, type OrderSettings, type ReviewItem, type ShopProfile, type StaffMember, type TemplateItem } from '@/lib/api';
 import { getModules, getRepairSettings } from '@/lib/shop';
 import { countryByCode, formatMoney, formatPhone } from '@/lib/countries';
 import { fill, getDict, isLocale } from '@/lib/i18n';
@@ -62,10 +63,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
       return null;
     }
   };
-  const [aiStatus, profile, reviews] = await Promise.all([
+  const [aiStatus, profile, reviews, orderSettings] = await Promise.all([
     maybe<AiStatus>(isOwner, '/ai/status'),
     maybe<ShopProfile>(isOwner && modules.publicPage, '/shop/profile'),
     maybe<ReviewItem[]>(canMessages && modules.publicPage, '/shop/reviews'),
+    maybe<OrderSettings>(isOwner && modules.orders, '/orders/settings'),
   ]);
   // The page address shown to the owner: the host the app is being used from.
   const h = await headers();
@@ -152,6 +154,12 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
       {profile && (
         <Section title={t.profile.title} intro={t.profile.intro} Icon={Globe}>
           <ProfileForm profile={profile} currency={me.shop.currency} origin={origin} locale={locale} t={t} />
+        </Section>
+      )}
+
+      {orderSettings && (
+        <Section title={t.orders.settings.title} intro={t.orders.settings.intro} Icon={Truck}>
+          <OrderSettingsForm settings={orderSettings} currency={me.shop.currency} locale={locale} t={t} />
         </Section>
       )}
 

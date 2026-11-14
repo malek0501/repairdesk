@@ -7,6 +7,7 @@ import { ACCENTS, siteImage, type SiteImage } from '@/lib/site-look';
 import { LiveTicketDemo } from './live-ticket-demo';
 import { Float, Reveal } from './landing/reveal';
 import { LocaleSwitcher } from './locale-switcher';
+import { ShopProducts } from './shop-products';
 
 /*
  * A shop's public page, in the style the owner picked:
@@ -86,6 +87,19 @@ export function ShopSite({ shop, locale }: { shop: PublicShop; locale: Locale })
     <div className="overflow-x-clip pb-24 sm:pb-0">
       {tpl === 'lumiere' ? <LumiereHero c={c} /> : tpl === 'vitrine' ? <VitrineHero c={c} /> : <AtelierHero c={c} />}
       <Trust c={c} />
+      {shop.orders && shop.products.length > 0 && (
+        <ShopProducts
+          products={shop.products}
+          slug={shop.slug}
+          locale={locale}
+          currency={shop.currency.trim()}
+          dark={tpl === 'vitrine'}
+          framed={tpl === 'lumiere'}
+          accent={c.a}
+          freeFrom={shop.orderSettings.freeDeliveryFrom ?? null}
+          t={c.t.shopOrder}
+        />
+      )}
       <Services c={c} variant={tpl === 'lumiere' ? 'list' : tpl === 'vitrine' ? 'board' : 'cards'} />
       {tpl === 'lumiere' ? <StepsLine c={c} /> : <StepsPhoto c={c} />}
       <Reviews c={c} />
@@ -96,6 +110,43 @@ export function ShopSite({ shop, locale }: { shop: PublicShop; locale: Locale })
     </div>
   );
 }
+
+/**
+ * The shop's frame around its other public pages (checkout, order tracking): same header, colours and light or dark
+ * background as the style the owner picked, so the buyer stays "in the shop".
+ */
+export function ShopFrame({ name, slug, locale, template, accent, children }: {
+  name: string; slug: string | null; locale: Locale; template?: PublicShop['profile']['template']; accent?: PublicShop['profile']['accent']; children: React.ReactNode;
+}) {
+  const dark = (template ?? 'atelier') !== 'lumiere';
+  const a = ACCENTS[accent ?? 'amber'] ?? ACCENTS.amber;
+  const s = getDict(locale).shopPage;
+  return (
+    <div className={`relative isolate min-h-dvh overflow-x-clip ${dark ? 'text-white' : ''}`} style={dark ? { background: INK } : undefined}>
+      <div aria-hidden className="pointer-events-none absolute -top-40 end-[-8rem] -z-10 size-[36rem] rounded-full opacity-35 blur-3xl" style={{ background: `radial-gradient(circle, ${a.bg}, transparent 62%)` }} />
+      <div className="mx-auto max-w-3xl px-5 sm:px-8">
+        <header className="flex items-center justify-between gap-3 py-5">
+          {slug ? (
+            <Link href={`/${locale}/s/${slug}`} className="flex min-w-0 items-center gap-2.5 text-lg font-bold">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl text-base font-bold" style={{ background: a.bg, color: a.ink }} aria-hidden>{name.trim().charAt(0).toUpperCase()}</span>
+              <span className="font-display truncate tracking-tight">{name}</span>
+            </Link>
+          ) : (
+            <span className="font-display truncate text-lg font-bold tracking-tight">{name}</span>
+          )}
+          <LocaleSwitcher current={locale} compact />
+        </header>
+        <main className="pb-16">{children}</main>
+        <footer className={`pb-10 text-center text-sm ${dark ? 'text-white/50' : 'text-muted'}`}>
+          <Link href={`/${locale}`} className="inline-flex min-h-11 items-center hover:underline">{s.poweredBy}</Link>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+/** Card surface on a shop frame: frosted on dark styles, the usual glass on light. */
+export const framePanel = (dark: boolean) => (dark ? 'rounded-3xl bg-white/[0.07] p-5 ring-1 ring-white/15 backdrop-blur sm:p-7' : 'glass-solid p-5 sm:p-7');
 
 // ---------------------------------------------------------------- small pieces
 

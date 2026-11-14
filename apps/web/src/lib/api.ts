@@ -134,8 +134,83 @@ export interface Modules {
   timer: boolean;
   publicPage: boolean;
   ai: boolean;
+  /** Online orders from the shop's page (needs stock and publicPage). */
+  orders: boolean;
 }
-export const NO_MODULES: Modules = { stock: false, timer: false, publicPage: false, ai: false };
+export const NO_MODULES: Modules = { stock: false, timer: false, publicPage: false, ai: false, orders: false };
+
+export type OrderStatus = 'new' | 'accepted' | 'rejected' | 'shipped' | 'delivered' | 'returned' | 'cancelled';
+
+export interface OrderRow {
+  id: string;
+  number: number;
+  status: OrderStatus;
+  customer_name: string;
+  customer_phone: string;
+  region: string;
+  city: string;
+  total: number;
+  items: number;
+  carrier: string;
+  tracking: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OrderDetail extends Omit<OrderRow, 'items'> {
+  address: string;
+  note: string;
+  subtotal: number;
+  delivery_fee: number;
+  public_token: string;
+  items: Array<{ id: string; part_id: string; name: string; unit_price: number; quantity: number; stock: number }>;
+  events: Array<{ id: string; type: string; from_status: string | null; to_status: string | null; note: string | null; created_at: string; actor_name: string | null }>;
+  /** The same phone number's other orders in this shop. */
+  history: { delivered: number; returned: number; rejected: number; total: number };
+}
+
+export interface OrderSummary {
+  new: number;
+  accepted: number;
+  shipped: number;
+}
+
+export interface OrderSettings {
+  deliveryFee: number;
+  freeDeliveryFrom: number | null;
+}
+
+export interface PublicProduct {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  inStock: boolean;
+  /** Upload time of its photo (null = no photo). */
+  photo: number | null;
+}
+
+/** What a buyer sees from their order link. */
+export interface PublicOrder {
+  number: number;
+  status: OrderStatus;
+  createdAt: string;
+  updatedAt: string;
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  carrier: string;
+  tracking: string;
+  region: string;
+  city: string;
+  shopName: string;
+  shopSlug: string | null;
+  currency: string;
+  whatsapp: string | null;
+  template: ShopProfile['template'];
+  accent: ShopProfile['accent'];
+  items: Array<{ name: string; unitPrice: number; quantity: number }>;
+}
 
 export interface Part {
   id: string;
@@ -153,16 +228,23 @@ export interface Part {
   /** Quantity repairs are waiting for. */
   waiting: number;
   low: boolean;
+  /** Sold on the shop's page (orders module). */
+  online: boolean;
+  description: string;
+  /** Upload time of its photo (null = no photo). */
+  photo_version: number | null;
 }
 
 export interface PartMove {
   id: string;
   delta: number;
-  reason: 'initial' | 'import' | 'purchase' | 'adjust' | 'return' | 'used' | 'unused';
+  reason: 'initial' | 'import' | 'purchase' | 'adjust' | 'return' | 'used' | 'unused' | 'sold' | 'unsold';
   note: string;
   created_at: string;
   ticket_id: string | null;
   ticket_number: number | null;
+  order_id: string | null;
+  order_number: number | null;
   actor_name: string | null;
 }
 
@@ -250,6 +332,12 @@ export interface PublicShop {
   rating: number | null;
   reviewsCount: number;
   reviews: Array<{ rating: number; comment: string; month: string }>;
+  /** The shop takes online orders (orders + stock modules on). */
+  orders: boolean;
+  orderSettings: Partial<OrderSettings>;
+  products: PublicProduct[];
+  /** ISO country code (TN: the governorate list is offered). */
+  country: string;
 }
 
 export interface AiStatus {

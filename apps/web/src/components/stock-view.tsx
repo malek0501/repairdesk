@@ -1,7 +1,8 @@
 'use client';
 
-import { AlertTriangle, Archive, Download, History, PackagePlus, Pencil, Search, ShoppingCart, Upload, X } from 'lucide-react';
+import { AlertTriangle, Archive, Check, Download, Globe, History, ImageOff, PackagePlus, Pencil, Search, ShoppingCart, Trash2, Upload, X } from 'lucide-react';
 import { useActionState, useMemo, useState, useTransition } from 'react';
+import { productPhotoAction, setOnlineAction } from '@/app/actions/orders';
 import { archivePartAction, importPartsAction, moveStockAction, partMovesAction, savePartAction, shoppingListAction, type PartState } from '@/app/actions/stock';
 import type { Part, PartMove, ShoppingGroup } from '@/lib/api';
 import { formatMoney, fromMinorUnits } from '@/lib/countries';
@@ -92,7 +93,7 @@ function Moves({ partId, locale, t }: { partId: string; locale: Locale; t: Dict 
     <ul className="space-y-1 text-sm">
       {moves.map((m) => (
         <li key={m.id} className="flex flex-wrap justify-between gap-2">
-          <span>{fill(t.stock.reasons[m.reason] ?? m.reason, { n: m.ticket_number ?? '' })}{m.actor_name ? ` · ${m.actor_name}` : ''}</span>
+          <span>{fill(t.stock.reasons[m.reason] ?? m.reason, { n: m.ticket_number ?? m.order_number ?? '' })}{m.actor_name ? ` · ${m.actor_name}` : ''}</span>
           <span className="tabular-nums" dir="ltr"><b style={{ color: m.delta > 0 ? 'var(--success)' : 'var(--danger)' }}>{m.delta > 0 ? `+${m.delta}` : m.delta}</b> · {fmt.format(new Date(m.created_at))}</span>
         </li>
       ))}
@@ -194,12 +195,80 @@ function ShoppingList({ shopName, t }: { shopName: string; t: Dict }) {
 
 // ---------- page ----------
 
-export function StockView({ parts, locale, t, currency, shopName, canManage }: { parts: Part[]; locale: Locale; t: Dict; currency: string; shopName: string; canManage: boolean }) {
+/** Orders module: show a part on the shop's page, with a short description and one photo (replacing it overwrites the old one). */
+function OnlinePanel({ part, slug, locale, t }: { part: Part; slug: string | null; locale: Locale; t: Dict }) {
+  const o = t.stock.online;
+  const [online, setOnline] = useState(part.online);
+  const [description, setDescription] = useState(part.description ?? '');
+  const [msg, setMsg] = useState<{ ok?: boolean; error?: string }>({});
+  const [pending, start] = useTransition();
+  const save = (next: boolean) => {
+    const before = online;
+    setOnline(next); // the switch moves at once, and goes back if the server refuses (no selling price…)
+    start(async () => {
+      const r = await setOnlineAction(locale, part.id, next, description);
+      setMsg(r);
+      if (r.error) setOnline(before);
+    });
+  };
+  const photo = (file: File | null) =>
+    start(async () => {
+      let form: FormData | null = null;
+      if (file) {
+        form = new FormData();
+        form.set('file', file);
+      }
+      setMsg(await productPhotoAction(locale, part.id, form));
+    });
+  const preview = slug && part.online && part.photo_version ? `/${locale}/s/${slug}/p/${part.id}/photo?v=${part.photo_version}` : null;
+  return (
+    <div className="space-y-4 rounded-2xl p-4" style={{ background: 'var(--surface-2)' }}>
+      <label className="flex cursor-pointer items-start justify-between gap-4">
+        <span>
+          <span className="block font-semibold">{o.toggle}</span>
+          <span className="mt-0.5 block text-sm text-muted">{o.hint}</span>
+        </span>
+        <input type="checkbox" role="switch" checked={online} disabled={pending} onChange={(e) => save(e.target.checked)} className="mt-1 size-6 shrink-0 accent-[var(--primary)]" />
+      </label>
+      <div>
+        <label htmlFor={`desc-${part.id}`} className="label">{o.description}</label>
+        <textarea id={`desc-${part.id}`} rows={2} maxLength={300} value={description} onChange={(e) => setDescription(e.target.value)} className="input" />
+        <button type="button" disabled={pending} onClick={() => save(online)} className="btn btn-ghost btn-sm mt-2">{t.settings.notif.save}</button>
+      </div>
+      <div>
+        <p className="label">{o.photo}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          {preview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={preview} alt="" className="size-20 rounded-xl object-cover" />
+          ) : part.photo_version ? (
+            <span className="grid size-20 place-items-center rounded-xl text-primary bg-primary-soft"><Check aria-hidden className="size-6" /></span>
+          ) : (
+            <span className="grid size-20 place-items-center rounded-xl text-muted" style={{ background: 'var(--surface)' }}><ImageOff aria-hidden className="size-6" /></span>
+          )}
+          <label className={`btn btn-ghost btn-sm ${pending ? 'pointer-events-none opacity-60' : 'cursor-pointer'}`}>
+            <Upload aria-hidden className="size-4" /> {part.photo_version ? o.replacePhoto : o.addPhoto}
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => { photo(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+          </label>
+          {part.photo_version && (
+            <button type="button" disabled={pending} onClick={() => photo(null)} className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }}>
+              <Trash2 aria-hidden className="size-4" /> {o.removePhoto}
+            </button>
+          )}
+        </div>
+      </div>
+      {msg.error && <p role="alert" className="text-sm font-medium" style={{ color: 'var(--danger)' }}>{msg.error}</p>}
+      {msg.ok && !pending && <p role="status" className="flex items-center gap-1.5 text-sm font-medium" style={{ color: 'var(--success)' }}><Check aria-hidden className="size-4" /> {o.saved}</p>}
+    </div>
+  );
+}
+
+export function StockView({ parts, locale, t, currency, shopName, canManage, selling = false, slug = null }: { parts: Part[]; locale: Locale; t: Dict; currency: string; shopName: string; canManage: boolean; /** Orders module on. */ selling?: boolean; slug?: string | null }) {
   const s = t.stock;
   const [q, setQ] = useState('');
   const [lowOnly, setLowOnly] = useState(false);
   const [panel, setPanel] = useState<'add' | 'import' | null>(null);
-  const [open, setOpen] = useState<{ id: string; what: 'edit' | 'purchase' | 'adjust' | 'moves' } | null>(null);
+  const [open, setOpen] = useState<{ id: string; what: 'edit' | 'purchase' | 'adjust' | 'moves' | 'online' } | null>(null);
   const [pending, start] = useTransition();
   const shown = useMemo(() => {
     const words = norm(q).split(/\s+/).filter(Boolean);
@@ -242,7 +311,7 @@ export function StockView({ parts, locale, t, currency, shopName, canManage }: {
             <li key={p.id} className="glass p-4" style={{ borderRadius: '1.25rem' }}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-display truncate font-semibold">{p.name}</p>
+                  <p className="font-display truncate font-semibold">{p.name}{selling && p.online && <span className="ms-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 align-middle text-xs font-bold text-primary bg-primary-soft"><Globe aria-hidden className="size-3" /> {s.online.on}</span>}</p>
                   <p className="truncate text-sm text-muted">{[s.qualities[p.quality], p.compatible, p.supplier].filter(Boolean).join(' · ')}</p>
                   {p.waiting > 0 && <p className="mt-1 text-xs font-bold" style={{ color: 'var(--st-awaiting_parts-fg)' }}>{fill(s.waitingN, { n: p.waiting })}</p>}
                 </div>
@@ -262,6 +331,11 @@ export function StockView({ parts, locale, t, currency, shopName, canManage }: {
                       {w === 'purchase' ? s.receive : w === 'adjust' ? s.count : w === 'edit' ? s.edit : s.moves}
                     </button>
                   ))}
+                  {selling && (
+                    <button type="button" aria-expanded={open?.id === p.id && open.what === 'online'} onClick={() => setOpen(open?.id === p.id && open.what === 'online' ? null : { id: p.id, what: 'online' })} className="btn btn-ghost btn-sm">
+                      <Globe aria-hidden className="size-4" /> {s.online.title}
+                    </button>
+                  )}
                   <button type="button" disabled={pending} onClick={() => start(async () => void (await archivePartAction(locale, p.id)))} className="btn btn-ghost btn-sm"><Archive aria-hidden className="size-4" /> {s.archive}</button>
                 </div>
               )}
@@ -270,6 +344,7 @@ export function StockView({ parts, locale, t, currency, shopName, canManage }: {
                   {open.what === 'edit' && <PartForm part={p} locale={locale} t={t} currency={currency} onDone={() => setOpen(null)} />}
                   {(open.what === 'purchase' || open.what === 'adjust') && <MoveForm part={p} mode={open.what} locale={locale} t={t} />}
                   {open.what === 'moves' && <Moves partId={p.id} locale={locale} t={t} />}
+                  {open.what === 'online' && <OnlinePanel part={p} slug={slug} locale={locale} t={t} />}
                 </div>
               )}
             </li>

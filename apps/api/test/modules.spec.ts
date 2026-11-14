@@ -36,14 +36,14 @@ describe('optional modules', () => {
   describe('modules switch', () => {
     it('everything is off by default; only the owner switches; one module at a time keeps the others', async () => {
       const shop = await registerShop(app, 'Modules Shop');
-      expect((await http().get('/api/v1/tickets/modules').set(shop.auth).expect(200)).body).toEqual({ stock: false, timer: false, publicPage: false, ai: false });
+      expect((await http().get('/api/v1/tickets/modules').set(shop.auth).expect(200)).body).toEqual({ stock: false, timer: false, publicPage: false, ai: false, orders: false });
       await http().get('/api/v1/parts').set(shop.auth).expect(403);
 
       const tech = await staff(shop, 'technician');
       await http().put('/api/v1/tickets/modules').set(tech.auth).send({ stock: true }).expect(403);
       await http().put('/api/v1/tickets/modules').set(shop.auth).send({ stock: true }).expect(200);
       await http().put('/api/v1/tickets/modules').set(shop.auth).send({ timer: true }).expect(200);
-      expect((await http().get('/api/v1/tickets/modules').set(tech.auth).expect(200)).body).toEqual({ stock: true, timer: true, publicPage: false, ai: false });
+      expect((await http().get('/api/v1/tickets/modules').set(tech.auth).expect(200)).body).toEqual({ stock: true, timer: true, publicPage: false, ai: false, orders: false });
     });
   });
 
