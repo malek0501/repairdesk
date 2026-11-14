@@ -162,6 +162,21 @@ describe('billing and operator console', () => {
       expect(dump).not.toContain('+21699887766');
     });
 
+    it('gives usage metrics as aggregated counts only, operator-only', async () => {
+      const shop = await registerShop(app, 'Metrics Shop');
+      const cust = (await http().post('/api/v1/customers').set(shop.auth).send({ name: 'Hidden Person', phone: '+21698765432' }).expect(201)).body;
+      await http().post('/api/v1/tickets').set(shop.auth).send({ customerId: cust.id, device: { brand: 'Oppo', model: 'A78' }, problem: 'Secret problem text' }).expect(201);
+
+      await http().get('/api/v1/admin/metrics').set(shop.auth).expect(401);
+      const res = await http().get('/api/v1/admin/metrics').set(adminAuth).expect(200);
+      expect(res.body.weeks).toHaveLength(8);
+      expect(res.body.weeks[7].tickets).toBeGreaterThan(0);
+      expect(res.body.activated).toBeGreaterThan(0);
+      expect(res.body.tickets_30d).toBeGreaterThan(0);
+      const dump = JSON.stringify(res.body);
+      for (const secret of ['Hidden Person', '+21698765432', 'Secret problem text', 'A78']) expect(dump).not.toContain(secret);
+    });
+
     it('extends a trial, suspends and reactivates a shop', async () => {
       const shop = await registerShop(app, 'Suspend Me');
       const before = (await http().get('/api/v1/auth/me').set(shop.auth)).body.subscription.daysLeft;

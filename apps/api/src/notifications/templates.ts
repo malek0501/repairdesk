@@ -24,6 +24,11 @@ export const DEFAULT_TEMPLATES: Record<NotificationEvent, Record<Locale, string>
     en: 'Hello {customer_name}, your {device} is ready! You can pick it up now. - {shop_name}',
     ar: 'مرحباً {customer_name}، جهازك {device} جاهز! يمكنك استلامه الآن. - {shop_name}',
   },
+  pickup_reminder: {
+    fr: 'Bonjour {customer_name}, petit rappel : votre {device} (n°{ticket_number}) est prêt et vous attend en boutique. Merci de passer le récupérer. Suivi : {tracking_url} - {shop_name}',
+    en: 'Hello {customer_name}, a quick reminder: your {device} (#{ticket_number}) is ready and waiting for you at the shop. Please come and pick it up. Track it here: {tracking_url} - {shop_name}',
+    ar: 'مرحباً {customer_name}، تذكير: جهازك {device} (رقم {ticket_number}) جاهز وينتظرك في المحل. نرجو المرور لاستلامه. المتابعة: {tracking_url} - {shop_name}',
+  },
 };
 
 export type TemplateVars = Record<string, string>;

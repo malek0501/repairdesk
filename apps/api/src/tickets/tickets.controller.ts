@@ -8,6 +8,9 @@ import {
   createTicketSchema,
   proposeQuoteSchema,
   publicQuoteDecisionSchema,
+  updateRepairSettingsSchema,
+  modulesSchema,
+  priceHintQuerySchema,
   staffQuoteDecisionSchema,
   ticketListQuerySchema,
   updateTicketSchema,
@@ -17,6 +20,9 @@ import {
   type CreateTicketInput,
   type ProposeQuoteInput,
   type PublicQuoteDecisionInput,
+  type UpdateRepairSettings,
+  type ModuleSettings,
+  type PriceHintQuery,
   type StaffQuoteDecisionInput,
   type TicketListQuery,
   type UpdateTicketInput,
@@ -69,6 +75,37 @@ export class TicketsController {
   @Put('assignment-settings')
   setAssignmentSettings(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(assignmentSettingsSchema)) body: AssignmentSettings) {
     return this.tickets.setAssignmentSettings(user, body);
+  }
+
+  @RequirePermissions('tickets:read')
+  @Get('repair-settings')
+  repairSettings(@CurrentUser() user: AuthUser) {
+    return this.tickets.getRepairSettings(user);
+  }
+
+  @RequirePermissions('users:manage')
+  @Put('repair-settings')
+  setRepairSettings(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(updateRepairSettingsSchema)) body: UpdateRepairSettings) {
+    return this.tickets.setRepairSettings(user, body);
+  }
+
+  @RequirePermissions('tickets:read')
+  @Get('modules')
+  modules(@CurrentUser() user: AuthUser) {
+    return this.tickets.getModules(user);
+  }
+
+  @RequirePermissions('users:manage')
+  @Put('modules')
+  setModules(@CurrentUser() user: AuthUser, @Body(new ZodValidationPipe(modulesSchema)) body: Partial<ModuleSettings>) {
+    return this.tickets.setModules(user, body);
+  }
+
+  /** Usual price and duration of similar past repairs in this shop (same model, same kind of issue). */
+  @RequirePermissions('tickets:read')
+  @Get('price-hint')
+  priceHint(@CurrentUser() user: AuthUser, @Query(new ZodValidationPipe(priceHintQuerySchema)) q: PriceHintQuery) {
+    return this.tickets.priceHint(user, q);
   }
 
   // Declared before ':id' so "board" is not parsed as an id.

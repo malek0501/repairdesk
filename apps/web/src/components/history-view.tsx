@@ -10,6 +10,7 @@ import { formatMoney } from '@/lib/countries';
 import type { HistoryFilters } from '@/lib/history';
 import { fill, type Dict, type Locale } from '@/lib/i18n';
 import { StatusBadge } from './status-badge';
+import { WarrantyBadge } from './warranty-badge';
 
 const SCOPES = ['all', 'open', 'closed'] as const;
 
@@ -151,6 +152,7 @@ export function HistoryView({ first, filters, locale, t, currency, timeZone }: {
                   <span className="block truncate text-sm text-muted">
                     {tk.customer_name} · <bdi dir="ltr">{tk.customer_phone}</bdi>
                   </span>
+                  <WarrantyBadge tk={tk} t={t} locale={locale} timeZone={timeZone} />
                 </span>
                 <span className="hidden shrink-0 text-sm text-muted sm:block" title={h.dropped}>{day.format(new Date(tk.created_at))}</span>
                 <span className="hidden w-28 shrink-0 text-end text-sm font-bold tabular-nums md:block">{amount !== null ? formatMoney(amount, currency, locale) : ''}</span>

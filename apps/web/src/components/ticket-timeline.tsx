@@ -19,6 +19,9 @@ export function TicketTimeline({ events, locale, t, timeZone, now }: { events: T
       : e.type === 'status_changed' ? fill(t.detail.evMoved, { status: t.status[e.to_status ?? ''] ?? '' })
       : e.type === 'assigned' ? (e.note ? fill(t.detail.evAssigned, { name: e.note }) : t.detail.evUnassigned)
       : e.type === 'whatsapp_opened' ? fill(t.wa.history, { event: t.wa.events[e.note as keyof typeof t.wa.events] ?? '' })
+      : e.type === 'part_used' ? fill(t.detail.evPartUsed, { name: e.note ?? '' })
+      : e.type === 'part_waiting' ? fill(t.detail.evPartWaiting, { name: e.note ?? '' })
+      : e.type === 'part_removed' ? fill(t.detail.evPartRemoved, { name: e.note ?? '' })
       : e.type in t.wa.eventsLog ? t.wa.eventsLog[e.type as keyof typeof t.wa.eventsLog]
       : t.detail.evUpdated;
 

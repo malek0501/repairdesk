@@ -44,7 +44,7 @@ restarts. `docker-compose.small.yml` caps Postgres and Node memory for 1-2 GB ma
 `.github/dependabot.yml` opens weekly dependency/base-image/action update PRs, each validated by the same pipeline.
 
 Run the same checks locally: `npm run ci` (types, API tests, web build) and `npm run e2e` (needs the app running; set `E2E_BASE_URL`, e.g. `http://localhost:8080` for the Docker stack, and `npm ci --prefix e2e && npx --prefix e2e playwright install chromium` once).
-Set `AUTH_RATE_LIMIT_PER_MIN` high (CI uses 10000) so the browser tests are not throttled; production keeps the default of 10.
+Set `AUTH_RATE_LIMIT_PER_MIN` and `API_RATE_LIMIT_PER_MIN` high (CI uses 10000 and 100000) so the browser tests, which all come from one address, are not throttled; production keeps the defaults (10 and 120 per minute per visitor).
 
 ## Operations runbook
 

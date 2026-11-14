@@ -130,6 +130,11 @@ export class AdminService {
     return { kpis, shops, plans, graceDays: grace };
   }
 
+  /** Product usage across all shops: aggregated counts only (see migration 012). */
+  async metrics() {
+    return (await this.q('SELECT admin_usage_metrics() AS m')).rows[0].m;
+  }
+
   async invoices(shopId: string) {
     return (await this.q('SELECT id, number, plan_code, period_start, period_end, amount_millimes, method, reference, paid_at FROM admin_invoices($1)', [shopId])).rows;
   }
@@ -229,6 +234,12 @@ export class AdminController {
   @Get('overview')
   overview() {
     return this.admin.overview();
+  }
+
+  @UseGuards(AdminGuard)
+  @Get('metrics')
+  metrics() {
+    return this.admin.metrics();
   }
 
   @UseGuards(AdminGuard)

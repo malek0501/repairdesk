@@ -1,13 +1,18 @@
 'use client';
 
 import { canTransition, TICKET_STATUSES, type TicketStatus } from '@repairdesk/shared';
-import { AlertCircle, ArrowRight, CheckCircle2, Clock, Phone, Plus, Search, Wrench } from 'lucide-react';
+import { AlertCircle, AlertTriangle, ArrowRight, BellRing, CalendarClock, Hourglass, Package, CheckCircle2, Clock, Phone, Plus, Search, Wrench } from 'lucide-react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import Link from 'next/link';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { moveTicket } from '@/app/actions/tickets';
 import type { Board, TicketCard } from '@/lib/api';
 import { formatMoney } from '@/lib/countries';
+import { dayOf, daysBetween, dueState, pickupReminder } from '@/lib/dates';
+
+/** What needs attention on a card: late / due today (promised date), or a ready device to remind the customer about. */
+type Flag = 'late' | 'today' | 'remind' | 'stuck' | null;
+const FLAGS = ['late', 'today', 'remind', 'stuck'] as const;
 import { fill, type Dict, type Locale } from '@/lib/i18n';
 import { StatusBadge } from './status-badge';
 
@@ -32,7 +37,9 @@ function applyMove(cols: Cols, ticket: TicketCard, to: string): Cols {
   const out: Cols = { ...cols };
   out[from] = { count: Math.max(0, (cols[from]?.count ?? 1) - 1), items: (cols[from]?.items ?? []).filter((i) => i.id !== ticket.id) };
   if (COLUMNS.includes(to as (typeof COLUMNS)[number])) {
-    out[to] = { count: (cols[to]?.count ?? 0) + 1, items: [{ ...ticket, status: to, updated_at: new Date().toISOString() }, ...(cols[to]?.items ?? [])] };
+    const now = new Date().toISOString();
+    const moved = { ...ticket, status: to, updated_at: now, status_at: now, ...(to === 'ready' ? { ready_at: now, reminders_sent: 0 } : {}) };
+    out[to] = { count: (cols[to]?.count ?? 0) + 1, items: [moved, ...(cols[to]?.items ?? [])] };
   }
   return out;
 }
@@ -76,7 +83,25 @@ const QUOTE_TONE: Record<string, React.CSSProperties> = {
   expired: { background: 'var(--surface-2)', color: 'var(--muted)' },
 };
 
-function Card({ ticket, locale, t, currency, onAdvance, onDragging }: { ticket: TicketCard; locale: Locale; t: Dict; currency: string; onAdvance: (t: TicketCard) => void; onDragging: (t: TicketCard | null) => void }) {
+const FLAG_TONE: Record<Exclude<Flag, null>, React.CSSProperties> = {
+  late: { background: 'color-mix(in srgb, var(--danger) 14%, transparent)', color: 'var(--danger)' },
+  today: { background: 'var(--st-awaiting_approval-bg)', color: 'var(--st-awaiting_approval-fg)' },
+  remind: { background: 'var(--primary-soft)', color: 'var(--primary)' },
+  stuck: { background: 'var(--surface-2)', color: 'var(--fg)' },
+};
+const FLAG_ICON = { late: AlertTriangle, today: CalendarClock, remind: BellRing, stuck: Hourglass } as const;
+
+function FlagBadge({ flag, t }: { flag: Flag; t: Dict }) {
+  if (!flag) return null;
+  const Icon = FLAG_ICON[flag];
+  return (
+    <p className="mt-2 me-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold" style={FLAG_TONE[flag]}>
+      <Icon aria-hidden className="size-3.5" /> {flag === 'late' ? t.board.late : flag === 'today' ? t.board.dueToday : flag === 'remind' ? t.board.remind : t.board.stuck}
+    </p>
+  );
+}
+
+function Card({ ticket, flag, waitingDays, locale, t, currency, onAdvance, onDragging }: { ticket: TicketCard; flag: Flag; waitingDays: number | null; locale: Locale; t: Dict; currency: string; onAdvance: (t: TicketCard) => void; onDragging: (t: TicketCard | null) => void }) {
   const next = NEXT[ticket.status];
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
@@ -129,6 +154,17 @@ function Card({ ticket, locale, t, currency, onAdvance, onDragging }: { ticket: 
         )}
       </div>
 
+      <FlagBadge flag={flag} t={t} />
+      {ticket.parts_waiting > 0 && (
+        <p className="mt-2 me-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold" style={{ background: 'var(--st-awaiting_parts-bg)', color: 'var(--st-awaiting_parts-fg)' }}>
+          <Package aria-hidden className="size-3.5" /> {t.board.partAwaited}
+        </p>
+      )}
+      {waitingDays !== null && waitingDays > 0 && (
+        <p className="mt-2 me-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold" style={{ background: 'var(--surface-2)' }}>
+          <Clock aria-hidden className="size-3.5" /> {fill(t.board.waitingDays, { n: waitingDays })}
+        </p>
+      )}
       {ticket.quote_status && ticket.quote_status !== 'withdrawn' && (
         <p className="mt-2 inline-flex rounded-full px-2.5 py-1 text-xs font-bold" style={QUOTE_TONE[ticket.quote_status]}>{t.quote.badge[ticket.quote_status]}</p>
       )}
@@ -201,7 +237,7 @@ function Stat({ label, value, Icon, tone }: { label: string; value: number; Icon
   );
 }
 
-export function BoardView({ board, locale, t, currency }: { board: Board; locale: Locale; t: Dict; currency: string }) {
+export function BoardView({ board, locale, t, currency, reminderDays = [], stuckDays = 0 }: { board: Board; locale: Locale; t: Dict; currency: string; reminderDays?: number[]; stuckDays?: number }) {
   const uid = useId();
   const [cols, setCols] = useState<Cols>(board.columns);
   const [toast, setToast] = useState<{ id: number; text: string; error?: boolean } | null>(null);
@@ -220,8 +256,42 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
   const [selected, setSelected] = useState<string>(firstWithItems);
   const [q, setQ] = useState('');
   const words = useMemo(() => norm(q).split(/\s+/).filter(Boolean), [q]);
-  const searching = words.length > 0;
-  const matches = useCallback((tk: TicketCard) => !searching || words.every((w) => haystack(tk).includes(w)), [searching, words]);
+
+  // Late / due-today flags use the device clock, read after mounting (server and browser render the same HTML).
+  const [today, setToday] = useState('');
+  useEffect(() => setToday(dayOf(new Date())), []);
+  const waitingOf = useCallback((tk: TicketCard) => (today ? pickupReminder(tk, reminderDays, today) : null), [today, reminderDays]);
+  // One flag per card, most urgent first: late, due today, to remind, then stuck (no move for `stuckDays` days).
+  const dueOf = useCallback(
+    (tk: TicketCard): Flag => {
+      if (!today) return null;
+      const due = dueState(tk.promised_at, tk.status, today);
+      if (due) return due;
+      if (waitingOf(tk)?.due) return 'remind';
+      if (stuckDays > 0 && tk.status !== 'ready' && tk.status_at && daysBetween(dayOf(tk.status_at), today) >= stuckDays) return 'stuck';
+      return null;
+    },
+    [today, waitingOf, stuckDays],
+  );
+  const [dueFilter, setDueFilter] = useState<Flag>(null);
+  const dueCounts = useMemo(() => {
+    const n = { late: 0, today: 0, remind: 0, stuck: 0 };
+    for (const s of COLUMNS) for (const tk of cols[s]?.items ?? []) {
+      const d = dueOf(tk);
+      if (d) n[d]++;
+    }
+    return n;
+  }, [cols, dueOf]);
+  // The filter switches itself off once nothing is left in it (e.g. the last late repair was marked ready).
+  useEffect(() => {
+    if (dueFilter && dueCounts[dueFilter] === 0) setDueFilter(null);
+  }, [dueFilter, dueCounts]);
+
+  const searching = words.length > 0 || dueFilter !== null;
+  const matches = useCallback(
+    (tk: TicketCard) => (!dueFilter || dueOf(tk) === dueFilter) && words.every((w) => haystack(tk).includes(w)),
+    [dueFilter, dueOf, words],
+  );
   const hits = useMemo(() => COLUMNS.reduce((n, s) => n + (cols[s]?.items ?? []).filter(matches).length, 0), [cols, matches]);
 
   const stats = useMemo(
@@ -288,8 +358,33 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
           className="input ps-11"
         />
       </div>
+      {FLAGS.some((d) => dueCounts[d] > 0) && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {FLAGS.map((d) => {
+            if (dueCounts[d] === 0) return null;
+            const Icon = FLAG_ICON[d];
+            const label = d === 'late' ? t.board.lateFilter : d === 'today' ? t.board.todayFilter : d === 'remind' ? t.board.remindFilter : t.board.stuckFilter;
+            return (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={dueFilter === d}
+                onClick={() => setDueFilter(dueFilter === d ? null : d)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition-shadow"
+                style={{ ...FLAG_TONE[d], boxShadow: dueFilter === d ? '0 0 0 2px currentColor inset' : undefined }}
+              >
+                <Icon aria-hidden className="size-4" />
+                {fill(label, { n: dueCounts[d] })}
+              </button>
+            );
+          })}
+          {dueFilter && (
+            <button type="button" onClick={() => setDueFilter(null)} className="btn btn-ghost btn-sm min-h-11">{t.board.showAll}</button>
+          )}
+        </div>
+      )}
       <p className="mb-4 hidden text-xs text-muted lg:block">{t.board.dragHint}</p>
-      {searching && hits === 0 && <p className="mb-4 text-sm font-medium text-muted" aria-live="polite">{fill(t.board.noMatch, { q })}</p>}
+      {words.length > 0 && hits === 0 && <p className="mb-4 text-sm font-medium text-muted" aria-live="polite">{fill(t.board.noMatch, { q })}</p>}
 
       {/* Phones: pick a stage with big chips. Desktop: every column is visible at once. */}
       <div role="tablist" aria-label={t.board.title} className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] lg:hidden">
@@ -352,7 +447,7 @@ export function BoardView({ board, locale, t, currency }: { board: Board; locale
                 <ul className="space-y-3">
                   <AnimatePresence initial={false}>
                     {col.items.map((tk) => (
-                      <Card key={tk.id} ticket={tk} locale={locale} t={t} currency={currency} onAdvance={advance} onDragging={setDragging} />
+                      <Card key={tk.id} ticket={tk} flag={dueOf(tk)} waitingDays={waitingOf(tk)?.waitingDays ?? null} locale={locale} t={t} currency={currency} onAdvance={advance} onDragging={setDragging} />
                     ))}
                   </AnimatePresence>
                   {col.count > col.items.length && (

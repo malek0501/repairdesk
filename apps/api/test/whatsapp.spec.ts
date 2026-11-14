@@ -32,7 +32,7 @@ describe('send from the shop\'s own WhatsApp', () => {
     const { shop, phone, ticket } = await setup();
     const res = await http().get(`/api/v1/notifications/whatsapp/${ticket.id}`).set(shop.auth).expect(200);
     expect(res.body).toMatchObject({ phone, valid: true, optedOut: false });
-    expect(res.body.links.map((l: { event: string }) => l.event)).toEqual(['ticket_received', 'awaiting_approval', 'awaiting_parts', 'ready']);
+    expect(res.body.links.map((l: { event: string }) => l.event)).toEqual(['ticket_received', 'awaiting_approval', 'awaiting_parts', 'ready', 'pickup_reminder']);
     for (const l of res.body.links) {
       const url = new URL(l.url);
       expect(url.origin + url.pathname).toBe(`https://wa.me/${phone.slice(1)}`);

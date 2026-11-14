@@ -1,9 +1,11 @@
-import { Clock, ListChecks, Trophy, Wallet } from 'lucide-react';
+import { Clock, ListChecks, Package, Trophy, TrendingUp, Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { PageHeader } from '@/components/page-header';
-import { api, type Me, type PerformanceReport } from '@/lib/api';
+import { api, type MarginsReport, type Me, type PerformanceReport } from '@/lib/api';
+import { getModules } from '@/lib/shop';
+import { formatDuration } from '@/lib/timeline';
 import { formatMoney } from '@/lib/countries';
 import { fill, getDict, isLocale, type Dict, type Locale } from '@/lib/i18n';
 
@@ -43,7 +45,9 @@ export default async function PerformancePage({ params, searchParams }: { params
   const custom = sp.range === 'custom' && sp.from && sp.to && DAY.test(sp.from) && DAY.test(sp.to);
   const range = custom ? 'custom' : RANGES.find((r) => r === sp.range) ?? '30';
   const query = custom ? `from=${sp.from}&to=${sp.to}` : `days=${range}`;
-  const report = await api<PerformanceReport>(`/reports/technicians?${query}`).catch(() => null);
+  const [report, modules] = await Promise.all([api<PerformanceReport>(`/reports/technicians?${query}`).catch(() => null), getModules()]);
+  const margins = modules.stock ? await api<MarginsReport>(`/reports/margins?${query}`).catch(() => null) : null;
+  const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)} %` : '—');
 
   const money = (n: number) => formatMoney(n, me.shop.currency, locale as Locale);
   const date = (d: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z'));
@@ -135,6 +139,12 @@ export default async function PerformancePage({ params, searchParams }: { params
                       </div>
                     </dl>
                   </div>
+                  {/* Current workload and, with the optional modules, time worked and margin */}
+                  <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    <span><span className="text-muted">{t.perf.openNow}:</span> <b className="tabular-nums">{p.openNow}</b>{p.lateNow > 0 && <b style={{ color: 'var(--danger)' }}> · {fill(t.perf.lateNow, { n: p.lateNow })}</b>}</span>
+                    {modules.timer && <span><span className="text-muted">{t.perf.worked}:</span> <b className="tabular-nums">{formatDuration(p.workedMinutes * 60_000, locale)}</b></span>}
+                    {modules.stock && <span><span className="text-muted">{t.perf.margin}:</span> <b className="tabular-nums">{money(p.margin)}</b></span>}
+                  </p>
                   <div className="mt-3.5 flex items-center gap-3">
                     <div className="h-2.5 flex-1 overflow-hidden rounded-full" style={{ background: 'var(--surface-2)' }} role="img" aria-label={`${t.perf.done}: ${p.completed}`}>
                       <div className="h-full rounded-full" style={{ width: `${(p.completed / max) * 100}%`, background: 'var(--grad)', minWidth: p.completed ? '0.6rem' : 0 }} />
@@ -145,6 +155,51 @@ export default async function PerformancePage({ params, searchParams }: { params
             </ul>
           )}
         </>
+      )}
+
+      {margins && (
+        <section aria-labelledby="margins-h" className="mt-10">
+          <h2 id="margins-h" className="font-display text-xl font-semibold tracking-tight">{t.margin.report}</h2>
+          <p className="mt-1 mb-4 max-w-2xl text-sm text-muted">{t.margin.reportIntro}</p>
+          {margins.totals.repairs === 0 ? (
+            <p className="glass-solid p-6 text-sm text-muted">{t.margin.none}</p>
+          ) : (
+            <>
+              <div className="mb-5 grid gap-3 sm:grid-cols-3">
+                <Tile label={t.margin.price} value={money(margins.totals.revenue)} Icon={Wallet} />
+                <Tile label={t.margin.parts} value={money(margins.totals.partsCost)} Icon={Package} />
+                <Tile label={`${t.margin.margin} · ${pct(margins.totals.margin, margins.totals.revenue)}`} value={money(margins.totals.margin)} Icon={TrendingUp} />
+              </div>
+              <h3 className="mb-2 font-semibold">{t.margin.byType}</h3>
+              <ul className="glass-solid divide-y" style={{ ['--tw-divide-color' as string]: 'var(--border)' }}>
+                {margins.byType.map((k) => (
+                  <li key={k.kind} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 p-3.5 text-sm">
+                    <span className="min-w-0 flex-1 font-semibold first-letter:uppercase [overflow-wrap:anywhere]">{k.kind || '—'}</span>
+                    <span className="text-muted tabular-nums">{k.repairs} · {money(k.revenue)}</span>
+                    <b className="tabular-nums" style={{ color: margins.minMarginPct > 0 && k.revenue > 0 && (k.margin / k.revenue) * 100 < margins.minMarginPct ? 'var(--danger)' : undefined }}>
+                      {money(k.margin)} · {pct(k.margin, k.revenue)}
+                    </b>
+                  </li>
+                ))}
+              </ul>
+              {margins.lowMargin.length > 0 && (
+                <>
+                  <h3 className="mt-6 mb-2 font-semibold" style={{ color: 'var(--danger)' }}>{fill(t.margin.lowList, { pct: margins.minMarginPct })}</h3>
+                  <ul className="space-y-2">
+                    {margins.lowMargin.map((r) => (
+                      <li key={r.id}>
+                        <Link href={`/${locale}/tickets/${r.id}`} className="glass-solid flex flex-wrap justify-between gap-2 p-3.5 text-sm hover:text-primary">
+                          <span className="font-semibold">#{r.number} · {r.device}</span>
+                          <span className="tabular-nums">{money(r.price)} − {money(r.partsCost)} = <b>{money(r.price - r.partsCost)}</b></span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </>
+          )}
+        </section>
       )}
     </div>
   );

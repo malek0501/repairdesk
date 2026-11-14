@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
+import { unstable_rethrow } from 'next/navigation';
 import { adminLogoutAction } from '@/app/actions/admin';
 import { InviteForm } from '@/components/admin-forms';
 import { AuditList, InviteList } from '@/components/admin-lists';
+import { AdminMetricsPanel } from '@/components/admin-metrics';
 import { AdminShopList } from '@/components/admin-shop-list';
-import { adminApi, type AdminAuditRow, type AdminInvite, type AdminOverview } from '@/lib/admin';
+import { adminApi, type AdminAuditRow, type AdminInvite, type AdminMetrics, type AdminOverview } from '@/lib/admin';
 
 export const metadata: Metadata = { title: 'Console opérateur', robots: { index: false, follow: false } };
 
@@ -22,10 +24,15 @@ function Kpi({ label, value, hint }: { label: string; value: string | number; hi
 }
 
 export default async function AdminPage() {
-  const [o, invites, audit] = await Promise.all([
+  const [o, invites, audit, metrics] = await Promise.all([
     adminApi<AdminOverview>('/overview'),
     adminApi<AdminInvite[]>('/invites'),
     adminApi<AdminAuditRow[]>('/audit'),
+    // The console still works if the metrics query fails (but an expired session still goes to the login page).
+    adminApi<AdminMetrics>('/metrics').catch((err) => {
+      unstable_rethrow(err);
+      return null;
+    }),
   ]);
   const k = o.kpis;
 
@@ -47,6 +54,14 @@ export default async function AdminPage() {
         <Kpi label="Encaissé (30 jours)" value={tnd(k.revenue_30d_millimes)} />
         <Kpi label="Suspendues" value={k.suspended} />
       </section>
+
+      {metrics && (
+        <section className="glass p-5 sm:p-6" aria-labelledby="usage-h">
+          <h2 id="usage-h" className="font-display mb-1 text-xl font-semibold">Utilisation</h2>
+          <p className="mb-4 text-sm text-muted">Chiffres agrégés de toutes les boutiques, jamais de données clients.</p>
+          <AdminMetricsPanel m={metrics} />
+        </section>
+      )}
 
       <section className="glass p-5 sm:p-6" aria-labelledby="shops-h">
         <h2 id="shops-h" className="font-display mb-1 text-xl font-semibold">Boutiques</h2>

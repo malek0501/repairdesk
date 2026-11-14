@@ -101,6 +101,7 @@ jobs:
             echo "HTTP_PORT=8080"
             echo "HTTPS_PORT=8443"
             echo "AUTH_RATE_LIMIT_PER_MIN=10000"
+            echo "API_RATE_LIMIT_PER_MIN=100000"
             echo "REGISTRATION_MODE=open"
             echo "NOTIFY_DEFAULT_AUTOMATIC=true"
           } > .env

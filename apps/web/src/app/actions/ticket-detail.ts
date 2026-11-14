@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { unstable_rethrow } from 'next/navigation';
 import { api, ApiError, type Me } from '@/lib/api';
 import { toMinorUnits } from '@/lib/countries';
+import { PROMISE_HOUR, zonedDayToIso } from '@/lib/dates';
 import { getDict, isLocale } from '@/lib/i18n';
 
 type PhotoSlot = { ok: true; uploadUrl: string } | { ok: false };
@@ -134,6 +135,55 @@ export async function markWhatsappOpened(locale: string, ticketId: string, event
     unstable_rethrow(err);
   }
   revalidatePath(`/${locale}/tickets/${ticketId}`);
+}
+
+export interface PromisedState {
+  ok?: boolean;
+  error?: string;
+}
+
+/** Sets (a day in the shop's time zone) or removes (empty value) the "ready by" date promised to the customer. */
+export async function updatePromisedAction(locale: string, ticketId: string, _prev: PromisedState, form: FormData): Promise<PromisedState> {
+  if (!isLocale(locale)) return {};
+  const t = getDict(locale).detail;
+  const day = String(form.get('promised') ?? '').trim();
+  try {
+    let promisedAt: string | null = null;
+    if (day) {
+      const me = await api<Me>('/auth/me');
+      promisedAt = zonedDayToIso(day, PROMISE_HOUR, me.shop.timezone);
+      if (!promisedAt) return { error: t.promisedError };
+    }
+    await api(`/tickets/${encodeURIComponent(ticketId)}`, { method: 'PATCH', body: { promisedAt } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: t.promisedError };
+  }
+  revalidatePath(`/${locale}/tickets/${ticketId}`);
+  revalidatePath(`/${locale}/board`);
+  return { ok: true };
+}
+
+export interface WarrantyState {
+  ok?: boolean;
+  error?: string;
+}
+
+/** Warranty of one repair, in days after hand-back (0 = none). */
+export async function updateWarrantyAction(locale: string, ticketId: string, _prev: WarrantyState, form: FormData): Promise<WarrantyState> {
+  if (!isLocale(locale)) return {};
+  const t = getDict(locale).detail;
+  const raw = String(form.get('warrantyDays') ?? '').trim();
+  const days = Number(raw);
+  if (!/^\d{1,3}$/.test(raw) || days > 730) return { error: t.warrantyError };
+  try {
+    await api(`/tickets/${encodeURIComponent(ticketId)}`, { method: 'PATCH', body: { warrantyDays: days } });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: t.warrantyError };
+  }
+  revalidatePath(`/${locale}/tickets/${ticketId}`);
+  return { ok: true };
 }
 
 export interface AssignState {

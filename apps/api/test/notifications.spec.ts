@@ -215,7 +215,7 @@ describe('notifications', () => {
     it('lets a shop override a template and reset it, with placeholder validation', async () => {
       const s = await registerShop(app);
       const before = await http().get('/api/v1/notifications/templates').set(s.auth).expect(200);
-      expect(before.body).toHaveLength(4);
+      expect(before.body).toHaveLength(5); // the 4 status messages + the pick-up reminder
       expect(before.body.every((t: { custom: boolean }) => !t.custom)).toBe(true);
 
       await http().put('/api/v1/notifications/templates/ready').set(s.auth).send({ body: 'Salut {customer_name}, votre {device} est PRET.' }).expect(200);

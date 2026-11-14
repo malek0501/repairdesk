@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { OptOutToggle } from '@/components/optout-toggle';
 import { StatusBadge } from '@/components/status-badge';
+import { WarrantyBadge } from '@/components/warranty-badge';
 import { api, ApiError, type CustomerItem, type Me, type TicketCard } from '@/lib/api';
 import { formatMoney } from '@/lib/countries';
 import { fill, getDict, isLocale } from '@/lib/i18n';
@@ -68,6 +69,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ local
                   <p className="flex items-center gap-2 text-sm text-muted"><span className="font-bold tabular-nums">#{tk.number}</span> · {date.format(new Date(tk.updated_at))}</p>
                   <p className="font-display truncate font-semibold tracking-tight">{tk.brand} {tk.model}</p>
                   <p className="truncate text-sm text-muted">{tk.problem}</p>
+                  <WarrantyBadge tk={tk} t={t} locale={locale} timeZone={me.shop.timezone} />
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
                   <StatusBadge status={tk.status} label={t.status[tk.status]} />

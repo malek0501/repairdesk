@@ -1,7 +1,7 @@
 // Account emails, in the three app languages. Plain text first (always readable), plus a light HTML version.
 
 export type MailLocale = 'fr' | 'ar' | 'en';
-export type MailKind = 'verify_email' | 'reset_password' | 'password_changed';
+export type MailKind = 'verify_email' | 'reset_password' | 'password_changed' | 'new_order';
 
 export interface MailContent {
   subject: string;
@@ -41,6 +41,13 @@ const COPY: Record<MailLocale, Record<MailKind, Copy>> = {
       validity: '',
       ignore: "Si ce n'est pas vous, contactez-nous immédiatement et changez votre mot de passe avec « Mot de passe oublié ».",
     },
+    new_order: {
+      subject: 'Nouvelle commande n°{code} sur votre page',
+      hello: 'Bonjour {name},',
+      intro: 'Une commande vient d’arriver : {details}. Ouvrez RepairDesk pour l’accepter ou la refuser.',
+      validity: '',
+      ignore: 'Conseil : appelez le client pour confirmer avant d’accepter (paiement à la livraison).',
+    },
   },
   ar: {
     verify_email: {
@@ -63,6 +70,13 @@ const COPY: Record<MailLocale, Record<MailKind, Copy>> = {
       intro: 'تم تغيير كلمة المرور لحسابك في RepairDesk، وتم تسجيل الخروج من كل الأجهزة.',
       validity: '',
       ignore: 'إذا لم تكن أنت، اتصل بنا فورًا وغيّر كلمة المرور عبر «نسيت كلمة المرور».',
+    },
+    new_order: {
+      subject: 'طلب جديد رقم {code} على صفحتك',
+      hello: 'مرحبًا {name}،',
+      intro: 'وصل طلب جديد: {details}. افتح RepairDesk لقبوله أو رفضه.',
+      validity: '',
+      ignore: 'نصيحة: اتصل بالعميل للتأكيد قبل القبول (الدفع عند الاستلام).',
     },
   },
   en: {
@@ -87,18 +101,27 @@ const COPY: Record<MailLocale, Record<MailKind, Copy>> = {
       validity: '',
       ignore: "If this wasn't you, contact us right away and change your password with “Forgot password”.",
     },
+    new_order: {
+      subject: 'New order #{code} on your page',
+      hello: 'Hello {name},',
+      intro: 'A new order just arrived: {details}. Open RepairDesk to accept or decline it.',
+      validity: '',
+      ignore: 'Tip: call the customer to confirm before accepting (cash on delivery).',
+    },
   },
 };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 
-export function renderMail(kind: MailKind, locale: MailLocale, vars: { name: string; code?: string }): MailContent {
+export function renderMail(kind: MailKind, locale: MailLocale, vars: { name: string; code?: string; details?: string }): MailContent {
   const c = COPY[locale] ?? COPY.fr;
   const t = c[kind];
-  const v = { name: vars.name, code: vars.code ?? '' };
+  const v = { name: vars.name, code: vars.code ?? '', details: vars.details ?? '' };
   const lines = [fill(t.hello, v), '', fill(t.intro, v)];
-  if (vars.code) lines.push('', `    ${vars.code}`, '', t.validity);
+  // Codes are shown big; an order number only appears in the subject and the sentence.
+  const showCode = !!vars.code && kind !== 'new_order';
+  if (showCode) lines.push('', `    ${vars.code}`, '', t.validity);
   lines.push('', t.ignore, '', '— RepairDesk');
 
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
@@ -107,7 +130,7 @@ export function renderMail(kind: MailKind, locale: MailLocale, vars: { name: str
 <div style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:16px;padding:28px 24px;line-height:1.5;font-size:15px">
 <p style="margin:0 0 20px;font-weight:bold;font-size:17px;color:#b45309">RepairDesk</p>
 ${p(fill(t.hello, v))}${p(fill(t.intro, v))}
-${vars.code ? `<p dir="ltr" style="margin:6px 0 18px;text-align:center;font-size:32px;font-weight:bold;letter-spacing:8px;font-family:'Courier New',monospace;background:#fff7ed;border-radius:12px;padding:14px 0">${esc(vars.code)}</p>${p(t.validity, 'color:#5b6170;font-size:13px')}` : ''}
+${showCode ? `<p dir="ltr" style="margin:6px 0 18px;text-align:center;font-size:32px;font-weight:bold;letter-spacing:8px;font-family:'Courier New',monospace;background:#fff7ed;border-radius:12px;padding:14px 0">${esc(vars.code ?? "")}</p>${p(t.validity, 'color:#5b6170;font-size:13px')}` : ''}
 ${p(t.ignore, 'color:#5b6170;font-size:13px')}
 </div></body></html>`;
 

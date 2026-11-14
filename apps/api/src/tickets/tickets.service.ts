@@ -1,8 +1,13 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   canTransition,
+  roleHasPermission,
   TICKET_STATUSES,
   type AssignmentSettings,
+  type ModuleSettings,
+  type PriceHintQuery,
+  type RepairSettings,
+  type UpdateRepairSettings,
   type ChangeStatusInput,
   type CreateTicketInput,
   type NotificationEvent,
@@ -16,8 +21,10 @@ import { v7 as uuidv7 } from 'uuid';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth.types';
 import { CryptoService } from '../common/crypto.service';
+import { modulesOf, repairSettingsOf } from '../common/shop-settings';
 import { DatabaseService } from '../database/database.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { TimerService } from './timer.service';
 
 /** Which status changes trigger a customer message. */
 const STATUS_NOTIFICATIONS: Partial<Record<TicketStatus, NotificationEvent>> = {
@@ -37,21 +44,50 @@ const SELECT = `
          (SELECT CASE WHEN q.status = 'pending' AND q.expires_at <= now() THEN 'expired' ELSE q.status END
             FROM ticket_quotes q WHERE q.ticket_id = t.id ORDER BY q.created_at DESC LIMIT 1) AS quote_status,
          c.name AS customer_name, c.phone AS customer_phone, a.name AS assigned_name,
-         d.brand, d.model, d.imei, d.color
+         d.brand, d.model, d.imei, d.color,
+         t.warranty_days, st.ready_at, st.picked_up_at, rm.reminders_sent,
+         coalesce(st.status_at, t.created_at) AS status_at, pc.parts_cost, pc.parts_waiting
   FROM tickets t
   JOIN customers c ON c.id = t.customer_id
   JOIN devices d ON d.id = t.device_id
-  LEFT JOIN users a ON a.id = t.assigned_to`;
+  LEFT JOIN users a ON a.id = t.assigned_to
+  -- When it last became Ready / was last handed back (warranty starts then), from the append-only history.
+  LEFT JOIN LATERAL (
+    SELECT max(e.created_at) FILTER (WHERE e.to_status = 'ready') AS ready_at,
+           max(e.created_at) FILTER (WHERE e.to_status = 'picked_up') AS picked_up_at,
+           max(e.created_at) AS status_at
+    FROM ticket_events e WHERE e.ticket_id = t.id AND e.type = 'status_changed'
+  ) st ON true
+  -- Parts put on the repair: cost of the ones taken from stock (margins), and how many it still waits for.
+  LEFT JOIN LATERAL (
+    SELECT coalesce(sum(p.quantity * p.unit_cost) FILTER (WHERE p.status = 'used'), 0)::bigint AS parts_cost,
+           count(*) FILTER (WHERE p.status = 'waiting')::int AS parts_waiting
+    FROM ticket_parts p WHERE p.ticket_id = t.id
+  ) pc ON true
+  -- Pick-up reminders opened in WhatsApp since it became Ready.
+  LEFT JOIN LATERAL (
+    SELECT count(*)::int AS reminders_sent FROM ticket_events r
+    WHERE r.ticket_id = t.id AND r.type = 'whatsapp_opened' AND r.note = 'pickup_reminder' AND r.created_at >= st.ready_at
+  ) rm ON true`;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function toTicket(r: any) {
-  return {
+function toTicketRow(r: any, seesCosts: boolean) {
+  const out = {
     ...r,
     // bigint columns arrive as strings from pg; amounts are well below 2^53.
     estimate_amount: r.estimate_amount === null ? null : Number(r.estimate_amount),
     final_amount: r.final_amount === null ? null : Number(r.final_amount),
+    parts_cost: seesCosts ? Number(r.parts_cost ?? 0) : null,
   };
+  return out;
 }
+
+/** Shapes rows for this user: purchase costs (and so margins) only for those who manage stock or read reports. */
+const toTicketFor = (user: AuthUser) => {
+  const seesCosts = roleHasPermission(user.role, 'stock:manage') || roleHasPermission(user.role, 'reports:read');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (r: any) => toTicketRow(r, seesCosts);
+};
 
 @Injectable()
 export class TicketsService {
@@ -78,16 +114,17 @@ export class TicketsService {
       );
 
       // The row lock on shops serializes concurrent creations, so numbers are gapless and unique per shop.
-      const { rows } = await c.query('UPDATE shops SET ticket_counter = ticket_counter + 1 WHERE id = $1 RETURNING ticket_counter', [user.shopId]);
+      const { rows } = await c.query('UPDATE shops SET ticket_counter = ticket_counter + 1 WHERE id = $1 RETURNING ticket_counter, settings', [user.shopId]);
+      const warrantyDays = input.warrantyDays ?? repairSettingsOf(rows[0].settings).warrantyDays;
 
       await c.query(
-        `INSERT INTO tickets (id, shop_id, number, customer_id, device_id, problem, estimate_amount, promised_at, passcode_enc, assigned_to, public_token)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        `INSERT INTO tickets (id, shop_id, number, customer_id, device_id, problem, estimate_amount, promised_at, passcode_enc, assigned_to, public_token, warranty_days)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [
           ticketId, user.shopId, rows[0].ticket_counter, input.customerId, deviceId, input.problem,
           input.estimateAmount ?? null, input.promisedAt ?? null,
           input.passcode ? this.crypto.encrypt(input.passcode) : null,
-          assignee ?? null, randomBytes(32).toString('base64url'),
+          assignee ?? null, randomBytes(32).toString('base64url'), warrantyDays,
         ],
       );
       await this.event(c, user, ticketId, { type: 'created', toStatus: 'received' });
@@ -116,7 +153,7 @@ export class TicketsService {
          WHERE q.ticket_id = $1 ORDER BY q.created_at DESC`,
         [id],
       );
-      return { ...toTicket(rows[0]), events: events.rows, quotes: quotes.rows.map((q) => ({ ...q, amount: Number(q.amount), previous_amount: q.previous_amount === null ? null : Number(q.previous_amount) })) };
+      return { ...toTicketFor(user)(rows[0]), events: events.rows, quotes: quotes.rows.map((q) => ({ ...q, amount: Number(q.amount), previous_amount: q.previous_amount === null ? null : Number(q.previous_amount) })) };
     });
   }
 
@@ -155,7 +192,7 @@ export class TicketsService {
       params.push(q.limit + 1);
       const { rows } = await c.query(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY t.id DESC LIMIT $${params.length}`, params);
       const hasMore = rows.length > q.limit;
-      const items = (hasMore ? rows.slice(0, q.limit) : rows).map(toTicket);
+      const items = (hasMore ? rows.slice(0, q.limit) : rows).map(toTicketFor(user));
       return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
     });
   }
@@ -173,9 +210,10 @@ export class TicketsService {
       );
       const columns = Object.fromEntries(BOARD_STATUSES.map((s) => [s, { count: 0, items: [] as unknown[] }]));
       for (const r of counts.rows) columns[r.status].count = r.n;
+      const shape = toTicketFor(user);
       for (const r of cards.rows) {
         delete r.rn;
-        columns[r.status].items.push(toTicket(r));
+        columns[r.status].items.push(shape(r));
       }
       return { columns };
     });
@@ -184,7 +222,7 @@ export class TicketsService {
   async update(user: AuthUser, id: string, input: UpdateTicketInput) {
     const map = {
       problem: 'problem', estimateAmount: 'estimate_amount', finalAmount: 'final_amount',
-      promisedAt: 'promised_at', assignedTo: 'assigned_to',
+      promisedAt: 'promised_at', assignedTo: 'assigned_to', warrantyDays: 'warranty_days',
     } as const;
     const sets: string[] = [];
     const params: unknown[] = [];
@@ -227,7 +265,9 @@ export class TicketsService {
         await c.query("UPDATE ticket_quotes SET status = 'withdrawn' WHERE ticket_id = $1 AND status = 'pending'", [id]);
       }
       await this.event(c, user, id, { type: 'status_changed', fromStatus: from, toStatus: input.status, note: input.note });
-      const taken = await c.query('SELECT assigned_to FROM tickets WHERE id = $1', [id]);
+      // Work on the bench is over: running timers stop by themselves.
+      if (input.status === 'ready' || CLOSED.includes(input.status)) await TimerService.stopAllOn(c, id);
+      const taken =await c.query('SELECT assigned_to FROM tickets WHERE id = $1', [id]);
       if (!taken.rows[0].assigned_to) {
         const auto = await this.autoAssignee(c, user);
         if (auto) {
@@ -296,6 +336,80 @@ export class TicketsService {
     return this.db.withTenant(user.shopId, async (c) => {
       await c.query("UPDATE shops SET settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{assignment}', $2::jsonb, true) WHERE id = $1", [user.shopId, JSON.stringify(s)]);
       await this.audit.record(c, { shopId: user.shopId, actorId: user.userId, action: 'settings.assignment_changed', entity: 'shop', entityId: user.shopId, meta: { ...s } });
+      return s;
+    });
+  }
+
+  /**
+   * Assisted quote from the shop's own history (last 12 months): finished repairs of the same model whose description
+   * starts with the issue ("Écran cassé…"). Median price and time to Ready, so staff quote consistently. Never a promise:
+   * the web app shows it as a hint next to the price field.
+   */
+  async priceHint(user: AuthUser, q: PriceHintQuery) {
+    return this.db.withTenant(user.shopId, async (c) => {
+      const issue = q.issue ? q.issue.replace(/[\\%_]/g, (m) => `\\${m}`) + '%' : null;
+      const { rows } = await c.query(
+        `SELECT count(*)::int AS n,
+                percentile_cont(0.5) WITHIN GROUP (ORDER BY coalesce(t.final_amount, t.estimate_amount)) AS median,
+                min(coalesce(t.final_amount, t.estimate_amount)) AS min,
+                max(coalesce(t.final_amount, t.estimate_amount)) AS max,
+                percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM r.ready_at - t.created_at)::float8) / 3600 AS median_hours
+         FROM tickets t
+         JOIN devices d ON d.id = t.device_id
+         LEFT JOIN LATERAL (SELECT min(e.created_at) AS ready_at FROM ticket_events e WHERE e.ticket_id = t.id AND e.to_status = 'ready') r ON true
+         WHERE t.status IN ('ready', 'picked_up') AND coalesce(t.final_amount, t.estimate_amount) IS NOT NULL
+           AND lower(d.model) = lower($1) AND ($2::text IS NULL OR t.problem ILIKE $2)
+           AND t.created_at > now() - interval '365 days'`,
+        [q.model, issue],
+      );
+      const r = rows[0];
+      if (!r || r.n === 0) return { count: 0, median: null, min: null, max: null, medianHours: null };
+      return {
+        count: r.n,
+        median: Math.round(Number(r.median)),
+        min: Number(r.min),
+        max: Number(r.max),
+        medianHours: r.median_hours === null ? null : Math.round(Number(r.median_hours) * 10) / 10,
+      };
+    });
+  }
+
+  /** Optional modules switched on for the shop (everyone may read them: the web app shows or hides screens). */
+  async getModules(user: AuthUser): Promise<ModuleSettings> {
+    return this.db.withTenant(user.shopId, async (c) => {
+      const { rows } = await c.query('SELECT settings FROM shops WHERE id = $1', [user.shopId]);
+      return modulesOf(rows[0]?.settings);
+    });
+  }
+
+  /** Owner: switch modules on or off; the ones not given keep their state. Nothing is deleted when a module is switched off. */
+  async setModules(user: AuthUser, input: Partial<ModuleSettings>) {
+    return this.db.withTenant(user.shopId, async (c) => {
+      const { rows } = await c.query('SELECT settings FROM shops WHERE id = $1 FOR UPDATE', [user.shopId]);
+      const m: ModuleSettings = { ...modulesOf(rows[0]?.settings), ...input };
+      await c.query("UPDATE shops SET settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{modules}', $2::jsonb, true) WHERE id = $1", [user.shopId, JSON.stringify(m)]);
+      await this.audit.record(c, { shopId: user.shopId, actorId: user.userId, action: 'settings.modules_changed', entity: 'shop', entityId: user.shopId, meta: { ...input } });
+      return m;
+    });
+  }
+
+  async getRepairSettings(user: AuthUser): Promise<RepairSettings> {
+    return this.db.withTenant(user.shopId, async (c) => {
+      const { rows } = await c.query('SELECT settings FROM shops WHERE id = $1', [user.shopId]);
+      return repairSettingsOf(rows[0]?.settings);
+    });
+  }
+
+  /**
+   * Changes the given settings and keeps the others. Defaults apply to NEW repairs only: existing repairs keep the
+   * warranty they were created with.
+   */
+  async setRepairSettings(user: AuthUser, input: UpdateRepairSettings) {
+    return this.db.withTenant(user.shopId, async (c) => {
+      const { rows } = await c.query('SELECT settings FROM shops WHERE id = $1 FOR UPDATE', [user.shopId]);
+      const s: RepairSettings = { ...repairSettingsOf(rows[0]?.settings), ...input };
+      await c.query("UPDATE shops SET settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{repairs}', $2::jsonb, true) WHERE id = $1", [user.shopId, JSON.stringify(s)]);
+      await this.audit.record(c, { shopId: user.shopId, actorId: user.userId, action: 'settings.repairs_changed', entity: 'shop', entityId: user.shopId, meta: { ...s } });
       return s;
     });
   }
