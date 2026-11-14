@@ -28,7 +28,8 @@ import { UsersModule } from './users/users.module';
     MailModule,
     // In-memory store is per-instance. Swap for a Redis store before running multiple instances.
     ThrottlerModule.forRoot({
-      throttlers: [{ ttl: 60_000, limit: 120 }],
+      // Per real visitor (the client IP is forwarded). Browser tests all come from one address: they raise it with API_RATE_LIMIT_PER_MIN.
+      throttlers: [{ ttl: 60_000, limit: Number(process.env.API_RATE_LIMIT_PER_MIN) || 120 }],
       skipIf: () => process.env.NODE_ENV === 'test',
     }),
     AuthModule,

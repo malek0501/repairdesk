@@ -53,7 +53,10 @@ const row = p.locator('li:has-text("Coque iPhone 15")');
 await row.waitFor();
 // two colours, each with its own stock: Noir 2, Bleu 1
 for (const [color, qty] of [['Noir', '2'], ['Bleu', '1']]) {
-  await row.locator('button:has-text("Ajouter une couleur")').first().click();
+  // the first colour comes from the ⋯ menu; once the article has colours, the button is on the line
+  const direct = row.locator('button:has-text("Ajouter une couleur"):not([role=menuitem])');
+  if (await direct.count()) await direct.first().click();
+  else { await row.locator('button[aria-label="Plus d’actions"]').first().click(); await row.locator('[role=menuitem]:has-text("Ajouter une couleur")').click(); }
   await row.locator(`form button[aria-label="${color}"]`).click();
   check((await row.locator('form input[name=label]').inputValue()) === color, `the swatch fills the colour name (${color})`);
   await row.locator('form input[name=stock]').fill(qty);
@@ -63,7 +66,8 @@ for (const [color, qty] of [['Noir', '2'], ['Bleu', '1']]) {
 check((await row.locator('p.font-display.text-2xl').innerText()).trim() === '3', 'the article shows the total of its colours');
 check(await row.locator('text=2 couleur(s)').count() === 1, 'the article says it has 2 colours');
 log('2a. two colours with their own stock OK');
-await row.locator('button:has-text("Vente en ligne")').click();
+await row.locator('button[aria-label="Plus d’actions"]').first().click();
+await row.locator('[role=menuitem]:has-text("Vente en ligne")').click();
 await row.locator('textarea').fill('Coque silicone, plusieurs couleurs.');
 await row.locator('input[role=switch]').check();
 await row.locator('[role=status]').waitFor();

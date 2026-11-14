@@ -72,7 +72,7 @@ export function ShopProducts({ products, slug, locale, currency, dark, framed, a
                 <div className={`flex flex-1 flex-col ${framed ? 'p-3' : 'p-4 sm:p-5'}`}>
                   <h3 className="font-display font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-lg">{p.name}</h3>
                   {p.description && <p className={`mt-1 line-clamp-2 text-sm ${dark ? 'text-white/65' : 'text-muted'}`}>{p.description}</p>}
-                  <p className="font-display mt-2 text-xl font-semibold tabular-nums" style={{ color: dark ? accent.bg : accent.strong }}>{money(price)}</p>
+                  <p className="font-display mt-2 text-base font-semibold whitespace-nowrap tabular-nums min-[400px]:text-lg sm:text-xl" style={{ color: dark ? accent.bg : accent.strong }}>{money(price)}</p>
                   {colors.length > 0 && (
                     <fieldset className="mt-2">
                       <legend className={`text-sm ${dark ? 'text-white/75' : 'text-muted'}`}>
@@ -110,7 +110,7 @@ export function ShopProducts({ products, slug, locale, currency, dark, framed, a
                     type="button"
                     disabled={!p.inStock || !buyId}
                     onClick={() => buyId && add(buyId)}
-                    className="btn btn-sm mt-3 w-full font-bold disabled:opacity-40"
+                    className="btn btn-sm mt-3 h-auto min-h-11 w-full py-2 text-center leading-tight font-bold whitespace-normal disabled:opacity-40"
                     style={inCart ? { background: 'transparent', color: dark ? '#fff' : accent.strong, boxShadow: `inset 0 0 0 2px ${dark ? accent.bg : accent.strong}` } : { background: accent.bg, color: accent.ink }}
                   >
                     {inCart ? <Check aria-hidden className="size-4" /> : <Plus aria-hidden className="size-4" />}

@@ -20,6 +20,7 @@ x-api-env: &api-env
   # with the "Notify on WhatsApp" buttons from their own number instead (set to true once NOTIFY_DRIVER=live works)
   NOTIFY_DEFAULT_AUTOMATIC: ${NOTIFY_DEFAULT_AUTOMATIC:-false}
   AUTH_RATE_LIMIT_PER_MIN: ${AUTH_RATE_LIMIT_PER_MIN:-10}
+  API_RATE_LIMIT_PER_MIN: ${API_RATE_LIMIT_PER_MIN:-120}
   # invite = only holders of a single-use code can create a shop (default); open = anyone can
   REGISTRATION_MODE: ${REGISTRATION_MODE:-invite}
   # Subscription: free trial length, then days of full access after a period ends before the shop turns read-only

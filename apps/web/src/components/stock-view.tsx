@@ -1,7 +1,7 @@
 'use client';
 
-import { AlertTriangle, Archive, Camera, Check, Download, Globe, History, ImageOff, PackagePlus, Palette, Pencil, Search, ShoppingCart, Trash2, Upload, X } from 'lucide-react';
-import { useActionState, useMemo, useState, useTransition } from 'react';
+import { AlertTriangle, Archive, Camera, Check, Download, Globe, History, ImageOff, ListChecks, MoreHorizontal, PackagePlus, Palette, Pencil, Plus, Search, ShoppingCart, Trash2, Upload, X } from 'lucide-react';
+import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { productPhotoAction, setOnlineAction } from '@/app/actions/orders';
 import { archivePartAction, importPartsAction, saveColorAction, moveStockAction, partMovesAction, savePartAction, shoppingListAction, type PartState } from '@/app/actions/stock';
 import type { Part, PartMove, ShoppingGroup } from '@/lib/api';
@@ -359,6 +359,47 @@ function OnlinePanel({ part, slug, locale, t }: { part: Part; slug: string | nul
 
 type Panel = 'edit' | 'purchase' | 'adjust' | 'moves' | 'online' | 'color' | 'photo';
 
+/** The less frequent actions of a line, behind one "⋯" button (a short menu, each item a full 44 px row). */
+function MoreMenu({ label, items }: { label: string; items: Array<{ key: string; label: string; Icon: typeof Pencil; onClick: () => void; danger?: boolean }> }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} className="grid size-11 place-items-center rounded-xl text-muted transition-colors hover:text-fg" style={{ background: 'var(--surface-2)' }}>
+        <MoreHorizontal aria-hidden className="size-5" />
+      </button>
+      {open && (
+        <div role="menu" className="absolute end-0 top-12 z-30 w-56 overflow-hidden rounded-2xl border p-1 shadow-xl" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+          {items.map(({ key, label: l, Icon, onClick, danger }) => (
+            <button
+              key={key}
+              type="button"
+              role="menuitem"
+              onClick={() => { setOpen(false); onClick(); }}
+              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-start text-sm font-semibold hover:bg-[var(--surface-2)]"
+              style={danger ? { color: 'var(--danger)' } : undefined}
+            >
+              <Icon aria-hidden className="size-4 shrink-0" /> {l}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function StockView({ parts, locale, t, currency, shopName, canManage, selling = false, slug = null }: { parts: Part[]; locale: Locale; t: Dict; currency: string; shopName: string; canManage: boolean; /** Orders module on. */ selling?: boolean; slug?: string | null }) {
   const s = t.stock;
   const [q, setQ] = useState('');
@@ -368,6 +409,10 @@ export function StockView({ parts, locale, t, currency, shopName, canManage, sel
   const [pending, start] = useTransition();
   const toggle = (id: string, what: Panel) => setOpen(open?.id === id && open.what === what ? null : { id, what });
   const isOpen = (id: string, what: Panel) => open?.id === id && open.what === what;
+  const archive = (p: Part) => {
+    if (!window.confirm(fill(s.confirmArchive, { name: p.variant_label ? `${p.name} — ${p.variant_label}` : p.name }))) return;
+    start(async () => void (await archivePartAction(locale, p.id)));
+  };
 
   // Articles, each with its colours (a colour is a part of its own, linked to its article).
   const colorsOf = useMemo(() => {
@@ -388,19 +433,28 @@ export function StockView({ parts, locale, t, currency, shopName, canManage, sel
   }, [articles, colorsOf, q, lowOnly]);
   const lowCount = parts.filter((p) => p.low).length;
 
-  const buttons = (p: Part, list: Panel[]) => (
-    <div className="flex flex-wrap gap-2">
-      {list.map((w) => (
-        <button key={w} type="button" aria-expanded={isOpen(p.id, w)} onClick={() => toggle(p.id, w)} className="btn btn-ghost btn-sm">
-          {w === 'edit' && <Pencil aria-hidden className="size-4" />}
-          {w === 'online' && <Globe aria-hidden className="size-4" />}
-          {w === 'color' && <Palette aria-hidden className="size-4" />}
-          {w === 'photo' && <Camera aria-hidden className="size-4" />}
-          {{ purchase: s.receive, adjust: s.count, edit: s.edit, moves: s.moves, online: s.online.title, color: s.colors.add, photo: s.online.photo }[w]}
-        </button>
-      ))}
-      <button type="button" disabled={pending} onClick={() => start(async () => void (await archivePartAction(locale, p.id)))} className="btn btn-ghost btn-sm"><Archive aria-hidden className="size-4" /> {s.archive}</button>
-    </div>
+  // A small, quiet action button: 44 px tall for the finger, no wider than its words.
+  const quick = (p: Part, what: Panel, label: string, Icon: typeof Pencil, iconOnly = false) => (
+    <button
+      type="button"
+      aria-expanded={isOpen(p.id, what)}
+      aria-label={iconOnly ? label : undefined}
+      title={iconOnly ? label : undefined}
+      onClick={() => toggle(p.id, what)}
+      className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl text-sm font-semibold transition-colors ${iconOnly ? 'w-11' : 'px-3.5'} ${isOpen(p.id, what) ? 'bg-primary-soft text-primary' : 'hover:text-fg'}`}
+      style={isOpen(p.id, what) ? undefined : { background: 'var(--surface-2)' }}
+    >
+      <Icon aria-hidden className="size-4 shrink-0" /> {!iconOnly && label}
+    </button>
+  );
+  const menu = (p: Part, list: Array<[Panel, string, typeof Pencil]>) => (
+    <MoreMenu
+      label={s.more}
+      items={[
+        ...list.map(([what, label, Icon]) => ({ key: what, label, Icon, onClick: () => setOpen({ id: p.id, what }) })),
+        { key: 'archive', label: s.archive, Icon: Archive, onClick: () => archive(p), danger: true },
+      ]}
+    />
   );
 
   return (
@@ -438,25 +492,44 @@ export function StockView({ parts, locale, t, currency, shopName, canManage, sel
             const colors = colorsOf.get(p.id) ?? [];
             const total = colors.length ? colors.reduce((n, c) => n + c.stock, 0) : p.stock;
             const low = colors.length ? colors.some((c) => c.low) : p.low;
-            const panels: Panel[] = colors.length ? ['edit', 'color'] : ['purchase', 'adjust', 'edit', 'moves', 'color'];
-            if (selling) panels.splice(panels.indexOf('edit') + 1, 0, 'online');
+            const more: Array<[Panel, string, typeof Pencil]> = [
+              ['edit', s.edit, Pencil],
+              ...(selling ? [['online', s.online.title, Globe] as [Panel, string, typeof Pencil]] : []),
+              ...(colors.length ? [] : [['color', s.colors.add, Palette] as [Panel, string, typeof Pencil], ['moves', s.moves, History] as [Panel, string, typeof Pencil]]),
+            ];
             return (
               <li key={p.id} className="glass p-4" style={{ borderRadius: '1.25rem' }}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-display truncate font-semibold">{p.name}{selling && p.online && <span className="ms-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 align-middle text-xs font-bold text-primary bg-primary-soft"><Globe aria-hidden className="size-3" /> {s.online.on}</span>}</p>
+                    <p className="font-display font-semibold [overflow-wrap:anywhere]">
+                      {p.name}
+                      {selling && p.online && <span className="ms-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 align-middle text-xs font-bold text-primary bg-primary-soft"><Globe aria-hidden className="size-3" /> {s.online.on}</span>}
+                    </p>
                     <p className="truncate text-sm text-muted">{[s.qualities[p.quality], p.compatible, p.supplier].filter(Boolean).join(' · ')}</p>
+                    {canManage && p.cost_price !== null && (
+                      <p className="truncate text-xs text-muted tabular-nums">{s.cost}: {formatMoney(p.cost_price, currency, locale)}{p.sell_price !== null && <> · {s.sell}: {formatMoney(p.sell_price, currency, locale)}</>}</p>
+                    )}
                     {p.waiting > 0 && <p className="mt-1 text-xs font-bold" style={{ color: 'var(--st-awaiting_parts-fg)' }}>{fill(s.waitingN, { n: p.waiting })}</p>}
                   </div>
-                  <div className="text-end">
-                    <p className="font-display text-2xl font-semibold tabular-nums" style={{ color: low ? 'var(--danger)' : undefined }}>{total}</p>
-                    <p className="text-xs text-muted">{colors.length ? fill(s.colors.count, { n: colors.length }) : p.low ? s.low : `${s.minStock} ${p.min_stock}`}</p>
+                  <div className="shrink-0 text-end">
+                    <p className="font-display text-2xl leading-none font-semibold tabular-nums" style={{ color: low ? 'var(--danger)' : undefined }}>{total}</p>
+                    <p className="mt-1 text-xs text-muted">{colors.length ? fill(s.colors.count, { n: colors.length }) : p.low ? s.low : `${s.minStock} ${p.min_stock}`}</p>
                   </div>
                 </div>
-                {canManage && p.cost_price !== null && (
-                  <p className="mt-2 text-sm text-muted tabular-nums">{s.cost}: {formatMoney(p.cost_price, currency, locale)}{p.sell_price !== null && <> · {s.sell}: {formatMoney(p.sell_price, currency, locale)}</>}</p>
+
+                {canManage && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {colors.length ? (
+                      quick(p, 'color', s.colors.add, Palette)
+                    ) : (
+                      <>
+                        {quick(p, 'purchase', s.receiveShort, Plus)}
+                        {quick(p, 'adjust', s.countShort, ListChecks)}
+                      </>
+                    )}
+                    <span className="ms-auto">{menu(p, more)}</span>
+                  </div>
                 )}
-                {canManage && <div className="mt-3">{buttons(p, panels)}</div>}
                 {open?.id === p.id && (
                   <div className="mt-3">
                     {open.what === 'edit' && <PartForm part={p} locale={locale} t={t} currency={currency} onDone={() => setOpen(null)} />}
@@ -473,24 +546,34 @@ export function StockView({ parts, locale, t, currency, shopName, canManage, sel
                 )}
 
                 {colors.length > 0 && (
-                  <ul className="mt-4 space-y-2 border-t pt-3" style={{ borderColor: 'var(--border)' }} aria-label={s.colors.title}>
+                  <ul className="mt-3 divide-y border-t" style={{ borderColor: 'var(--border)' }} aria-label={s.colors.title}>
                     {colors.map((c) => (
-                      <li key={c.id} className="rounded-2xl p-3" style={{ background: 'var(--surface-2)' }}>
-                        <div className="flex flex-wrap items-center gap-3">
+                      <li key={c.id} className="py-2" style={{ borderColor: 'var(--border)' }}>
+                        <div className="flex items-center gap-2.5">
                           <Swatch color={c.variant_color} size="size-6" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-semibold">{c.variant_label}</span>
-                            <span className="block text-xs text-muted">
+                            <span className="block truncate text-xs text-muted">
                               {c.low ? s.low : `${s.minStock} ${c.min_stock}`}
-                              {c.sell_price !== null && <> · {s.sell}: {formatMoney(c.sell_price, currency, locale)}</>}
+                              {c.sell_price !== null && <> · {formatMoney(c.sell_price, currency, locale)}</>}
                               {c.waiting > 0 && <> · {fill(s.waitingN, { n: c.waiting })}</>}
                             </span>
                           </span>
-                          <span className="font-display text-xl font-semibold tabular-nums" style={{ color: c.low ? 'var(--danger)' : undefined }}>{c.stock}</span>
+                          <span className="w-10 text-center font-display text-xl font-semibold tabular-nums" style={{ color: c.low ? 'var(--danger)' : undefined }}>{c.stock}</span>
+                          {canManage && (
+                            <>
+                              {quick(c, 'purchase', s.receive, Plus, true)}
+                              {menu(c, [
+                                ['adjust', s.countShort, ListChecks],
+                                ['edit', s.edit, Pencil],
+                                ...(selling ? [['photo', s.online.photo, Camera] as [Panel, string, typeof Pencil]] : []),
+                                ['moves', s.moves, History],
+                              ])}
+                            </>
+                          )}
                         </div>
-                        {canManage && <div className="mt-2.5">{buttons(c, selling ? ['purchase', 'adjust', 'edit', 'photo', 'moves'] : ['purchase', 'adjust', 'edit', 'moves'])}</div>}
                         {open?.id === c.id && (
-                          <div className="mt-3">
+                          <div className="mt-2.5">
                             {open.what === 'edit' && <ColorForm article={p} color={c} locale={locale} t={t} currency={currency} onDone={() => setOpen(null)} />}
                             {(open.what === 'purchase' || open.what === 'adjust') && <MoveForm part={c} mode={open.what} locale={locale} t={t} />}
                             {open.what === 'moves' && <Moves partId={c.id} locale={locale} t={t} />}
@@ -506,6 +589,7 @@ export function StockView({ parts, locale, t, currency, shopName, canManage, sel
           })}
         </ul>
       )}
+      {pending && <p role="status" className="sr-only">…</p>}
     </div>
   );
 }

@@ -304,7 +304,7 @@ function LumiereHero({ c }: { c: Ctx }) {
               </div>
             )}
             <div className="max-w-md">
-              <LiveTicketDemo locale={c.locale} t={c.t} />
+              <LiveTicketDemo locale={c.locale} t={c.t} light={{ accent: c.a.bg, strong: c.a.strong }} />
             </div>
           </Reveal>
         </div>

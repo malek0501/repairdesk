@@ -7,7 +7,7 @@ export const LOCALE_LABEL: Record<Locale, string> = { fr: 'Français', ar: 'ال
 
 const en = {
   appName: 'RepairDesk',
-  nav: { board: 'Board', newRepair: 'New repair', newShort: 'New', customers: 'Customers', settings: 'Settings', logout: 'Log out', history: 'History', performance: 'Team performance', performanceShort: 'Team', stock: 'Stock', orders: 'Orders' },
+  nav: { board: 'Board', newRepair: 'New repair', newShort: 'New', customers: 'Customers', settings: 'Settings', logout: 'Log out', history: 'History', performance: 'Team performance', performanceShort: 'Team', stock: 'Stock', orders: 'Orders', menu: 'Menu' },
   history: {
     title: 'History',
     intro: 'Every repair, including the ones already picked up or cancelled.',
@@ -452,6 +452,10 @@ const en = {
     saved: 'Saved',
     edit: 'Edit',
     archive: 'Archive',
+    receiveShort: 'Receive',
+    countShort: 'Count',
+    more: 'More actions',
+    confirmArchive: 'Archive “{name}”? It will no longer appear in the stock.',
     receive: 'Stock received',
     receiveQty: 'Quantity received',
     count: 'Correct the count',
@@ -938,7 +942,7 @@ type Dict = typeof en;
 
 const fr: Dict = {
   appName: 'RepairDesk',
-  nav: { board: 'Tableau', newRepair: 'Nouvelle réparation', newShort: 'Nouveau', customers: 'Clients', settings: 'Réglages', logout: 'Se déconnecter', history: 'Historique', performance: 'Rendement', performanceShort: 'Équipe', stock: 'Stock', orders: 'Commandes' },
+  nav: { board: 'Tableau', newRepair: 'Nouvelle réparation', newShort: 'Nouveau', customers: 'Clients', settings: 'Réglages', logout: 'Se déconnecter', history: 'Historique', performance: 'Rendement', performanceShort: 'Équipe', stock: 'Stock', orders: 'Commandes', menu: 'Menu' },
   history: {
     title: 'Historique',
     intro: 'Toutes les réparations, y compris celles déjà remises ou annulées.',
@@ -1383,6 +1387,10 @@ const fr: Dict = {
     saved: 'Enregistré',
     edit: 'Modifier',
     archive: 'Archiver',
+    receiveShort: 'Recevoir',
+    countShort: 'Compter',
+    more: 'Plus d’actions',
+    confirmArchive: 'Archiver « {name} » ? Elle n’apparaîtra plus dans le stock.',
     receive: 'Stock reçu',
     receiveQty: 'Quantité reçue',
     count: 'Corriger le compte',
@@ -1867,7 +1875,7 @@ const fr: Dict = {
 
 const ar: Dict = {
   appName: 'RepairDesk',
-  nav: { board: 'اللوحة', newRepair: 'إصلاح جديد', newShort: 'جديد', customers: 'العملاء', settings: 'الإعدادات', logout: 'تسجيل الخروج', history: 'السجل', performance: 'أداء الفريق', performanceShort: 'الفريق', stock: 'المخزون', orders: 'الطلبات' },
+  nav: { board: 'اللوحة', newRepair: 'إصلاح جديد', newShort: 'جديد', customers: 'العملاء', settings: 'الإعدادات', logout: 'تسجيل الخروج', history: 'السجل', performance: 'أداء الفريق', performanceShort: 'الفريق', stock: 'المخزون', orders: 'الطلبات', menu: 'القائمة' },
   history: {
     title: 'السجل',
     intro: 'كل الإصلاحات، بما فيها التي سُلّمت أو أُلغيت.',
@@ -2312,6 +2320,10 @@ const ar: Dict = {
     saved: 'تم الحفظ',
     edit: 'تعديل',
     archive: 'أرشفة',
+    receiveShort: 'استلام',
+    countShort: 'عدّ',
+    more: 'إجراءات أخرى',
+    confirmArchive: 'أرشفة «{name}»؟ لن تظهر بعد الآن في المخزون.',
     receive: 'استلام مخزون',
     receiveQty: 'الكمية المستلمة',
     count: 'تصحيح العدد',
